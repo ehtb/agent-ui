@@ -1,4 +1,5 @@
 import type { RequestContext } from '../server/request.mjs';
+import type { ProjectCheck } from './project-checks.mjs';
 /** One page found in the folders below pages/ (added by loadConfig; never written in the configuration). */
 export interface PageRecord {
   /** The file and folder name in the output: "index" for "/", "event-id" for "/event/:id". */
@@ -23,6 +24,12 @@ export interface BuildConfig {
   minify?: boolean;
   /** With `sourceMap: true` (sourceMaps is on and the chunk is JavaScript) return `{ code, map }`: the minifier's code and its own source map; otherwise the code. */
   transform?: ((code: string, context: { file: string; kind: 'javascript' | 'css'; sourceMap: boolean }) => string | { code: string; map: string | object }) | null;
+  /**
+   * Leaves out what no page uses (docs/BUILD.md, "Tree shaking"). Called for every module with its code (no import or export statement) and the names that
+   * must stay; returns the code without the top-level declarations it can show to be unused (with `sourceMap: true` return `{ code, map }`). Use
+   * `esbuildTreeShake(esbuild)` from `@ehtb/agent-ui/build/tree-shake.mjs`. Default: off, whole modules are included.
+   */
+  treeShake?: ((code: string, context: { file: string; keep: string[]; sourceMap: boolean }) => string | { code: string; map: string | object }) | null;
   manualChunks?: Record<string, string[]>;
   /** Chunks that are not a page's own and are smaller than this many bytes of source are folded into a bigger chunk (default 4096; 0 turns it off). */
   minSharedChunkBytes?: number;
@@ -36,8 +43,10 @@ export interface BuildConfig {
   stateForBrowser?: ((state: Record<string, any>, request: RequestContext | null) => Record<string, any> | Promise<Record<string, any>>) | null;
   /** The path the site is served below, for example '/shop' (docs/BUILD.md, "A site below a base path"). Default: the root. */
   basePath?: string;
-  /** Limits that turn a page over them into an error (docs/BUILD.md, "Budgets"): pageGzipBytes fails the build; the others are problems of `agent-ui check`. */
-  budgets?: { pageGzipBytes?: number; stateBytes?: number; elements?: number; listRows?: number };
+  /** Limits that turn a page over them into an error (docs/BUILD.md, "Budgets"): pageGzipBytes and stylesheetsGzipBytes fail the build; the others are problems of `agent-ui check`. */
+  /** The project's own rules for its pages, run over every finished spec by `agent-ui check` and a production build (docs/BUILD.md, "Project checks"). */
+  checks?: ProjectCheck[];
+  budgets?: { pageGzipBytes?: number; stylesheetsGzipBytes?: number; stateBytes?: number; elements?: number; listRows?: number };
 }
 /** The configuration after loadConfig: the user's options plus the pages, the entries the bundler builds from them and the configuration file they came from. */
 export interface LoadedConfig extends BuildConfig {

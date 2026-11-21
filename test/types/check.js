@@ -244,3 +244,46 @@ checkResponseHeaders({ x: {} }, 'test');
 createRequestContext({ headers: {} }, {});
 // @ts-expect-error an unknown handler option is refused
 createSsrHandler({ config: /** @type {any} */ ({}), nope: true });
+
+// Performance plugin and static spec audit.
+import { auditSpecPerformance, performance, withPerformance } from '../../src/performance.js';
+auditSpecPerformance({ tag: 'img', props: { src: '/a.png', alt: '', width: 100, height: 100, fetchpriority: 'high' } }, { hasReady: true })[0]?.toUpperCase();
+app({ dev: true, namespaces: {}, spec: { tag: 'div' }, root: /** @type {any} */ (null), plugins: [performance, performance({ elements: 1500, listRows: 100, onReport: (finding) => finding.kind.toUpperCase() })] });
+definePage({ head: { title: 'Perf' }, plugins: [withPerformance, withPerformance({ elements: 1000 })] }, { path: '/', view: { tag: 'div' } });
+// @ts-expect-error unknown performance option
+performance({ elemnts: 1000 });
+
+
+// Project checks: `checks` in the build configuration, and `madeBy` of expanded specs.
+import { forbidTags } from '../../build/project-checks.mjs';
+import { madeBy } from '../../src/components.js';
+/** @type {import('../../build/config.mjs').BuildConfig} */
+const withChecks = {
+  checks: [forbidTags({ button: 'Use Button from ui/button.js' }, 'no-raw-button'), { name: 'icon-label', node: ({ node, madeBy: author, path }) => (node.tag === 'button' && author === null ? { problem: `no label at ${path}`, fix: 'Add aria-label' } : undefined) }],
+};
+withChecks.checks?.[0]?.name.toUpperCase();
+madeBy({ tag: 'div' })?.toUpperCase();
+// @ts-expect-error a check needs a name
+withChecks.checks = [{ node: () => undefined }];
+// @ts-expect-error forbidTags takes tag to fix, not a list
+forbidTags(['button']);
+
+// SVG builders, and what the grammar says about where each SVG element stands.
+import { text as svgText, linearGradient, stop as svgStop, foreignObject, feGaussianBlur } from '../../src/spec.js';
+import { grammar as grammarTables } from '../../src/ui.js';
+svgText({ x: 1, y: 2, 'text-anchor': 'middle' }, 'label');
+linearGradient({ domId: 'fade' }, svgStop({ offset: '0%' }));
+foreignObject({ width: 1, height: 1 });
+feGaussianBlur({ stdDeviation: 2 });
+grammarTables.svgHolds.text?.includes('tspan');
+grammarTables.svgParents.stop?.join(',');
+grammarTables.svgTextTags.includes('title');
+// @ts-expect-error there is no builder for an element the grammar leaves out
+import { style as svgStyle } from '../../src/spec.js';
+
+// withPrefetch takes choices, and a shell lists it called or not; onLeave is part of the plugin api.
+import { withPrefetch } from '../../src/prefetch.js';
+withPrefetch({ pointerdown: true, viewport: true, maxAge: 30000 });
+// @ts-expect-error an unknown choice is refused
+withPrefetch({ viewprt: true });
+app({ dev: true, namespaces: {}, spec: { tag: 'div' }, root: /** @type {any} */ (null), plugins: [(api) => api.onLeave(({ reason }) => reason.toUpperCase())] });

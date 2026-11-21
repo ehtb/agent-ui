@@ -1,6 +1,6 @@
 {
   "name": "@ehtb/agent-ui",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "A UI library with server rendering, for agents to write, check and maintain: the UI is a JSON spec, state is plain data, behavior goes through named, typed actions. No dependencies.",
   "license": "MIT",
   "author": "ehtb",
@@ -63,6 +63,10 @@
       "types": "./src/moves.d.ts",
       "default": "./src/moves.js"
     },
+    "./performance": {
+      "types": "./src/performance.d.ts",
+      "default": "./src/performance.js"
+    },
     "./error-messages": {
       "types": "./src/error-messages.d.ts",
       "default": "./src/error-messages.js"
@@ -115,6 +119,10 @@
       "types": "./build/index.d.mts",
       "default": "./build/index.mjs"
     },
+    "./checks": {
+      "types": "./build/project-checks.d.mts",
+      "default": "./build/project-checks.mjs"
+    },
     "./build/index.mjs": {
       "types": "./build/index.d.mts",
       "default": "./build/index.mjs"
@@ -126,6 +134,10 @@
     "./build/config.mjs": {
       "types": "./build/config.d.mts",
       "default": "./build/config.mjs"
+    },
+    "./build/tree-shake.mjs": {
+      "types": "./build/tree-shake.d.mts",
+      "default": "./build/tree-shake.mjs"
     },
     "./build/presets.mjs": {
       "types": "./build/presets.d.mts",

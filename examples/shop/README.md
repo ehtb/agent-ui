@@ -20,8 +20,8 @@ Production build (`agent-ui build`, validator and checks left out), in bytes. Ev
 
 | Chunk                                | Contains                                                                                                                                                                                                                  |            Size |            Gzip |         esbuild |  esbuild + gzip |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------: | --------------: | --------------: | --------------: |
-| `agent-ui`                           | the core runtime, every page                                                                                                                                                                                              |          54,316 |          14,683 |          25,119 |          10,244 |
-| `agent-ui-checkout-index-product-id` | the framework code the pages share: the page code, the head code (the navigation plugin copies the head of the next page, and the product page's `withHead` uses it too), resources, URL patterns and the shell code (`shell.js`, `syncApps`, the navigation plugin) |          50,685 |          14,126 |          26,279 |          10,654 |
+| `agent-ui`                           | the core runtime, every page                                                                                                                                                                                              |          55,697 |          15,221 |          25,119 |          10,244 |
+| `agent-ui-checkout-index-product-id` | the framework code the pages share: the page code, the head code (the navigation plugin copies the head of the next page, and the product page's `withHead` uses it too), resources, URL patterns and the shell code (`shell.js`, `syncApps`, the navigation plugin) |          51,746 |          14,493 |          26,279 |          10,654 |
 | `shared-checkout-index-product-id`   | the shop's own shared code: the cart, the catalog, the plugins and the shell's behavior (behavior only), the shell's content as data, and the shared stylesheet                                                            |           4,655 |           1,361 |           3,389 |           1,141 |
 | `index`                              | the list page's behavior and its finished spec                                                                                                                                                                            |           2,691 |           1,109 |           1,985 |             956 |
 | `product-id`                         | the product page's behavior and its finished spec                                                                                                                                                                         |           3,693 |           1,324 |           2,694 |           1,105 |
@@ -31,10 +31,10 @@ Production build (`agent-ui build`, validator and checks left out), in bytes. Ev
 
 | What a visitor downloads (JavaScript) |    Size |   Gzip | esbuild | esbuild + gzip |
 | ------------------------------------- | ------: | -----: | ------: | -------------: |
-| the list page                         | 112,347 | 31,279 |  56,772 |         22,995 |
-| the product page                      | 113,349 | 31,494 |  57,481 |         23,144 |
-| the checkout page                     | 115,916 | 32,166 |  59,623 |         23,796 |
-| all three pages as one bundle         | 118,907 | 33,715 |  64,302 |         25,857 |
+| the list page                         | 114,789 | 32,184 |  56,772 |         22,995 |
+| the product page                      | 115,791 | 32,399 |  57,481 |         23,144 |
+| the checkout page                     | 118,358 | 33,071 |  59,623 |         23,796 |
+| all three pages as one bundle         | 121,349 | 34,620 |  64,302 |         25,857 |
 
 **Why the framework's code and the shop's are two files.** They change at different times: the framework when you upgrade it, the shop's code on every deploy. In one file, a one-line change to `shared/cart.js` would make every returning visitor download the 10.7 KB (esbuild + gzip) of framework code again; as two files, they download the 1.1 KB of the shop's shared code and keep the rest. The price is one request more on the first visit, fetched in parallel with the others (`modulepreload`).
 
@@ -44,7 +44,7 @@ Downloaded once means one file with the same URL on every page: the browser fetc
 
 |                                  | Files                                          |   Size |   Gzip | esbuild | esbuild + gzip |
 | -------------------------------- | ---------------------------------------------- | -----: | -----: | ------: | -------------: |
-| **Downloaded once** (every page) | `agent-ui` + `agent-ui-checkout-index-product-id` + the shared chunk + its stylesheet | 106,969 | 29,737 |  55,468 |         22,413 |
+| **Downloaded once** (every page) | `agent-ui` + `agent-ui-checkout-index-product-id` + the shared chunk + its stylesheet | 109,411 | 30,642 |  55,468 |         22,413 |
 | **Only the list page**           | `index` + `index.css`                          |  2,944 |  1,271 |   2,222 |          1,133 |
 | **Only the product page**        | `product-id`                                   |  3,693 |  1,301 |   2,694 |          1,105 |
 | **Only the checkout page**       | `checkout` + `checkout.css`                    |  6,465 |  2,134 |   5,032 |          1,913 |
@@ -96,7 +96,7 @@ The shell's content and the components (`shared/shell-view.js`, `shared/componen
 - **A soft link starts the next page afresh.** The header stays, but the page is a new app, as after a load: anything not kept on the server or in the shell (a search text, a half-filled form) is gone. The cart survives because it is on the server. Back and forward return to the scroll position the visitor left; there is no prefetch of the next page and no transition between pages. A link without `soft`, and any link in a browser without JavaScript, is a normal page load.
 - **Code is split by page, not inside a page.** Everything a page lists is in its chunk. A heavy feature inside one page can be fetched with a plain `import()` (a lazy chunk), as the state panel is.
 - **The page's spec is per page; the shell's content is once.** A page's finished spec travels in its chunk as data. The shell's content (header, badge, footer) is written once, as data, in the shared chunk, so it is no longer repeated in every page.
-- **No tree shaking.** The bundler includes whole modules, so a component is its own module and a view imports only the ones it uses. A file that re-exports many components (`index.js`) would load all of them whenever a view is built, and re-exports are a build error in this dialect. Measured with esbuild's tree shaking on `examples/events`, it saved under 1%.
+- **No tree shaking by default.** The bundler includes whole modules unless `treeShake` is on (`docs/BUILD.md`, "Tree shaking"; this example does not use it, as it has no dependencies), so a component is its own module and a view imports only the ones it uses. A file that re-exports many components (`index.js`) would load all of them whenever a view is built, and re-exports are a build error in this dialect. Measured with `treeShake` on `examples/events`, it saves 2.3% to 2.7% of the startup download, and on a larger app whose weight is mostly a bundled vendor file under 1%.
 - **The framework is most of the size.** About 21 KB (esbuild + gzip: the runtime and the framework's page, resource and shell code) is paid by every page, once. Page-specific savings only matter when pages carry a lot of their own UI.
 - **The shared stylesheet is one file, the page styles are not shared.** A page's own styles are in `page.css` next to it and load only with that page.
 - **One cart for the whole server.** This demo has no sessions: `api.js` keeps a single cart, and every page embeds that cart. A real shop keeps a cart per visitor (a session cookie); nothing in the pages would change.

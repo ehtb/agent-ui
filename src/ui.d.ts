@@ -160,6 +160,8 @@ export interface AppApi {
   readonly destroyed: boolean;
   /** For plugins that hold something outside the app (a timer, a request in flight, a window listener): called by destroy(). */
   onDestroy(cleanup: () => void): void;
+  /** For a plugin that flushes what it holds when the page is left (an autosave, a dismissed notice): called with `{ reason: 'pagehide' }` when the browser leaves the document (also when it goes into the back/forward cache, and again if it comes back and leaves) and with `{ reason: 'destroy' }` when the app is replaced by another page (a soft navigation fires no pagehide) or destroyed, while `dispatch` still works. A handler that throws is reported; the others still run. */
+  onLeave(handler: (leaving: { reason: 'pagehide' | 'destroy' }) => void): void;
   /** Calls the handler when replay() starts, so a plugin can drop what it has in flight (a request, a timer) even if no key it watches changes. */
   onReplay(handler: () => void): void;
   /** Calls the handler for every error the runtime catches and does not throw again. Returns a function that removes it. */
@@ -236,6 +238,14 @@ export const grammar: Readonly<{
   svgTags: string[];
   /** The attributes that belong on an SVG tag only (also in `attributes`). */
   svgAttributes: string[]; // data-* and aria-* names are accepted when something follows the prefix and the name has no space, quote, <, >, / or =
+  /** For the SVG tags that hold only some tags: which ones (a tag that is not a key holds any SVG tag that may stand there). */
+  svgHolds: Record<string, string[]>;
+  /** For the SVG tags that stand only in some tags (a stop in a gradient, a filter primitive in a filter): which ones. */
+  svgParents: Record<string, string[]>;
+  /** The SVG tags that hold text, and nothing else inside an svg does. */
+  svgTextTags: string[];
+  /** The tags that are HTML and SVG both (`a`): the SVG element inside an svg. */
+  svgSharedTags: string[];
 }>;
 
 export function isPlainObject(value: unknown): value is Record<string, unknown>;
