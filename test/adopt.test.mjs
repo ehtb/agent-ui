@@ -199,7 +199,7 @@ test('a branch the server wrote differently is made again, the rest of the page 
   assert.equal(reports[0].code, 'AUI0305');
   assert.ok(reports[0].details.removed >= 1, 'the panel the server wrote');
   assert.ok(reports[0].details.created >= 2, 'the paragraph that took its place, and its text');
-  assert.match(reports[0].message, /the first render differs from the markup the server wrote: \d+ nodes? made again, \d+ removed\. First difference: expected <p data-id="closed"> in <div data-id="root">, found <div data-id="panel">\. .*Run `agent-ui check`/);
+  assert.match(reports[0].message, /the first render differs from the markup the server wrote: \d+ nodes? made again, \d+ removed\. First difference: expected <p data-id="closed"> in <div data-id="root">, found <div data-id="panel">\. .*`agent-ui check` reports/);
   assert.match(ui.errors[0], /^the first render differs/);
 });
 

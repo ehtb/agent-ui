@@ -57,6 +57,8 @@ export const defaultFetchFunction = async (url, init) =>
 //   initialState state keys to start from (for example the result of a posted form); the app spreads it over its defaults
 //   request      the request context (server/request.mjs) passed to `fetchFunction` as its third argument
 //   timeoutMs    give up waiting for `ready` after this long and render what exists (default 2000)
+//   pageMarkup   true: the result also holds `pageHtml`, the markup of the page without its shell, read in the same moment as `html` and the
+//                state (what `agent-ui check` compares with a browser's first render). Off by default: a shell page would serialize twice
 //   basePath     the path the site is served below (src/base-path.js): `url` is the site's own path, the window's address and the
 //                page's root-absolute URLs carry the base, and `fetchFunction` receives the site's own URLs
 // The server window holds only what `createServerWindow` lists, so a plugin that reaches for anything else fails with a bare
@@ -202,14 +204,15 @@ export const renderFirstPass = (create, { url = '/', state, createShell = null, 
   }
 };
 
-const RENDER_PAGE_OPTIONS = ['url', 'fetchFunction', 'timeoutMs', 'dev', 'initialState', 'createShell', 'request', 'stateForBrowser', 'signal', 'basePath'];
+const RENDER_PAGE_OPTIONS = ['url', 'fetchFunction', 'timeoutMs', 'dev', 'initialState', 'createShell', 'request', 'stateForBrowser', 'signal', 'basePath', 'pageMarkup'];
 
 export const renderPage = async (create, options = {}) => {
   for (const key of Object.keys(options)) {
     if (!RENDER_PAGE_OPTIONS.includes(key)) fail('renderPage', `unknown option "${key}"`, `${didYouMean(key, RENDER_PAGE_OPTIONS)}Allowed options: ${RENDER_PAGE_OPTIONS.join(', ')}`);
   }
-  const { url = '/', fetchFunction = null, timeoutMs = 2000, dev, initialState = {}, createShell = null, request = null, stateForBrowser = null, signal = null, basePath = '' } = options;
+  const { url = '/', fetchFunction = null, timeoutMs = 2000, dev, initialState = {}, createShell = null, request = null, stateForBrowser = null, signal = null, basePath = '', pageMarkup = false } = options;
   if (typeof dev !== 'boolean') fail('renderPage', `dev is ${JSON.stringify(dev) ?? 'missing'}`, 'Pass dev: true to render with the development checks (agent-ui check) and dev: false to serve');
+  if (typeof pageMarkup !== 'boolean') fail('renderPage', `pageMarkup is ${JSON.stringify(pageMarkup)}`, 'Pass pageMarkup: true to get `pageHtml`, the markup of the page without its shell (agent-ui check compares it with a browser\'s first render), or leave it out');
   if (!isBasePath(basePath)) fail('renderPage', `basePath ${JSON.stringify(basePath)} is not allowed`, BASE_PATH_ADVICE);
   // A request context carries the signal of its connection, so a host that passes `request` does not pass the same signal twice.
   const abortSignal = signal ?? request?.signal ?? null;
@@ -252,14 +255,17 @@ export const renderPage = async (create, options = {}) => {
     }
     if (abortSignal?.aborted) throw renderAbortedError();
     inPage = false;
+    // The markup and the state are read in the same moment: the hook below may await, and a resource the page's `ready` does not wait for
+    // can finish meanwhile. Markup read after the wait would show data the state in the document lacks, and the browser's first render
+    // (made from that state) would differ from it (AUI0305).
     const state = ui.state();
+    const html = serialize(root);
+    const pageHtml = pageMarkup ? (shellApp ? serialize(pageRoot) : html) : undefined;
     const stateForDocument = await publicStateFor(state, stateForBrowser, request);
     // The hook may await the network: a visitor who left during it must not get a result from an app that is already destroyed.
     if (abortSignal?.aborted) throw renderAbortedError();
-    const result = { html: serialize(root), state, browserState: stateForDocument, stateScript: stateScriptHtml(stateForDocument), ui, shell: Boolean(shellApp), shellApp, timedOut, basePath };
-    // The markup of the page alone, without its shell, written when it is asked for (`agent-ui check` compares it with what a browser would render
-    // from `browserState`). Not enumerable, so a copy of the result does not write the markup, and only while the apps are not destroyed.
-    Object.defineProperty(result, 'pageHtml', { get: () => (shellApp ? serialize(pageRoot) : result.html), enumerable: false });
+    const result = { html, state, browserState: stateForDocument, stateScript: stateScriptHtml(stateForDocument), ui, shell: Boolean(shellApp), shellApp, timedOut, basePath };
+    if (pageMarkup) result.pageHtml = pageHtml;
     return result;
   } catch (error) {
     // Nothing is handed back, so nobody else can end the apps that were started.

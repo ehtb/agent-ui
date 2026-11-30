@@ -72,10 +72,16 @@ export const MESSAGES = {
   AUI0304: { title: 'an update of the page threw (a binding, or a derived value that is read by one), or an error without an AUI code was reported', text: ({ message }) => message },
   AUI0305: {
     title: 'the first render of a page that takes over server markup found a difference, and made the nodes that differ again',
-    text: ({ created, removed, first, restarted }) =>
-      restarted
-        ? `the markup the server wrote could not be taken over (${first}), so the page was rendered again from nothing. Run \`agent-ui check\`: it reports markup that a browser reads differently than the server wrote it, and values that are not the same for the same state`
-        : `the first render differs from the markup the server wrote: ${created} node${created === 1 ? '' : 's'} made again, ${removed} removed.${first ? ` First difference: ${first}.` : ''} The page works, but those nodes were not taken over. Run \`agent-ui check\`: it reports markup that a browser reads differently than the server wrote it (invalid nesting), and a derived value that is not the same for the same state (a time, a random number, a time zone or a locale)`,
+    text: ({ created, removed, first, kind, insideId, restarted }) => {
+      if (restarted) {
+        return `the markup the server wrote could not be taken over (${first}), so the page was rendered again from nothing. Run \`agent-ui check\`: it reports markup that a browser reads differently than the server wrote it, and values that are not the same for the same state`;
+      }
+      const whatKind = { element: 'an element the server did not write', text: 'a text the server did not write', marker: 'the marker of a list or a branch the server did not write', extra: 'a node the server wrote that the render does not make' }[kind];
+      const where = insideId === null || insideId === undefined ? 'at the root' : `inside the element with data-id "${insideId}"`;
+      // Words in development; in a production build only the kind and the place are known, which still says where to look.
+      const firstDifference = first ? ` First difference: ${first}.` : whatKind ? ` First difference: ${whatKind}, ${where}.` : '';
+      return `the first render differs from the markup the server wrote: ${created} node${created === 1 ? '' : 's'} made again, ${removed} removed.${firstDifference} The page works, but those nodes were not taken over: the browser renders from the state the document carries, and that state does not make the page the server's markup shows. Likely causes: the document's markup and its state come from different renders (a cached document, a \`transformResponse\` that edits the body); \`stateForBrowser\` left out a key the page shows; a derived value that is not the same for the same state (a time, a random number, a time zone or a locale); markup an HTML parser rewrites (invalid nesting). \`agent-ui check\` reports the last three, but it renders without data and without a visitor: a difference that needs real data or a signed-in visitor shows only here. To find it, render that URL for that visitor with \`renderPage\` and compare its \`pageHtml\` with \`renderFirstPass\` of its \`browserState\` (both from \`@ehtb/agent-ui/server\`)`;
+    },
   },
 
   AUI0401: { title: 'a plugin that draws into an element (mountElement) threw in its mount or its cleanup', text: ({ where, id, phase, cause }) => `${where}: ${phase === 'cleanup' ? 'the cleanup of' : 'mount of'} "${id}" threw: ${cause}` },

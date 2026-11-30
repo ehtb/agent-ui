@@ -107,6 +107,7 @@ export const describeDifference = (first, second, firstName, secondName) => {
 // What `agent-ui check` reports for one rendered page, as a list of problems (empty when the page hydrates cleanly). `result` is what renderPage
 // returned for `url`, read before its apps are destroyed.
 export const findHydrationProblems = ({ create, createShell, url, result, basePath = '', where }) => {
+  if (typeof result.pageHtml !== 'string') throw new Error('findHydrationProblems: the result has no pageHtml. Render with renderPage(..., { pageMarkup: true })');
   if (result.timedOut) return []; // a page that never became ready was reported, and its markup is not a finished page
   const factors = factorsAt(Date.now());
   // A fresh copy of the state for every render, so a cache keyed by the reference of an item (memoizeItem) cannot answer for the one before.

@@ -310,6 +310,7 @@ export const checkProject = async ({ config, root = process.cwd(), performance =
         dev: true,
         createShell: job.module.createShell,
         basePath: config.basePath ?? '',
+        pageMarkup: true, // the hydration check compares it with a browser's first render
         timeoutMs: config.renderTimeoutMs ?? 2000,
         // Check has no request, like a static build: the hook must accept null and cannot depend on visitor data here.
         stateForBrowser: config.stateForBrowser ?? null,

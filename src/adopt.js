@@ -35,13 +35,18 @@ export const createAdopter = (root, document) => {
   const frames = [];
   let created = 0; // nodes the render had to make because the server's were not there
   let removed = 0; // nodes the server wrote that nothing asked for
-  let first = null; // what the first difference was
+  let first = null; // what the first difference was, in words (development only)
+  let firstKind = null; // what it was, in one word ('element', 'text', 'marker' or 'extra'), and where: the data-id of the element it is inside
+  let firstInsideId = null; // (null: the root). Both are kept in production, where the words are not: a few bytes that say where to look
   let freshElement = false; // the next element is made new: alignRow found no row for it
   let afterText = false; // the node before the cursor is a text, so a separator the server wrote may be next
 
   // The words of the first difference are the development checks' (a production build keeps the count and leaves them out).
   const note = (kind, subject, found) => {
-    first ??= describeAdoptionDifference(kind, subject, parent === root ? null : parent, found);
+    if (firstKind !== null) return;
+    firstKind = kind;
+    firstInsideId = parent === root ? null : parent.getAttribute('data-id');
+    first = describeAdoptionDifference(kind, subject, parent === root ? null : parent, found);
   };
   // Takes out the nodes from the cursor up to `until` (not included), or to the end.
   const dropUntil = (until) => {
@@ -156,7 +161,7 @@ export const createAdopter = (root, document) => {
     // The root is done: what is left of the server's markup goes. Returns what the app reports, or null when nothing differed.
     finish: () => {
       dropUntil(null);
-      return created || removed ? { created, removed, first } : null;
+      return created || removed ? { created, removed, first, kind: firstKind, insideId: firstInsideId } : null;
     },
   };
 };

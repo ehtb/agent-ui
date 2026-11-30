@@ -34,6 +34,8 @@ export function renderPage(
     signal?: AbortSignal | null;
     /** The path the site is served below, for example '/shop': `url` is the site's own path; the page's root-absolute URLs carry the base. Default ''. */
     basePath?: string;
+    /** True adds `pageHtml` to the result. Default false: a page with a shell would be serialized twice. */
+    pageMarkup?: boolean;
   },
 ): Promise<{
   html: string;
@@ -46,8 +48,8 @@ export function renderPage(
   shellApp: AppApi | null;
   timedOut: boolean;
   basePath: string;
-  /** The markup of the page alone, without its shell. Not enumerable, and empty once the apps are destroyed. */
-  readonly pageHtml: string;
+  /** The markup of the page alone, without its shell, read in the same moment as `html` and `state`. Only with `pageMarkup: true`. */
+  pageHtml?: string;
 }>;
 /** The markup a browser's first render would write for the page, made from `state` (the `browserState` of a render), with nothing fetched. */
 export function renderFirstPass(

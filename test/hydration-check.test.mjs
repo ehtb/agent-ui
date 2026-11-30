@@ -17,7 +17,7 @@ const view = { tag: 'section', id: 'view', children: [{ tag: 'p', id: 'label', c
 const pageWith = (compute, extra = {}) =>
   definePage({ head: { title: 'A page' }, namespaces: { page: { state: { timestamp: Date.UTC(2026, 10, 11, 23, 30), amount: 1234567.891, plain: 'stays', ...extra.state }, derive: { label: compute } } } }, { path: '/', view });
 const problemsOf = async (definition, options = {}) => {
-  const result = await renderPage(definition.create, { url: '/', dev: true, ...options });
+  const result = await renderPage(definition.create, { url: '/', dev: true, pageMarkup: true, ...options });
   try {
     return findHydrationProblems({ create: definition.create, createShell: definition.createShell, url: '/', result, where: '/ /' });
   } finally {
@@ -60,9 +60,19 @@ test('a state key the document leaves out is a page that is not the one the serv
   assert.match(problem, /Likely causes: stateForBrowser left out a key the page shows, or the markup depends on something that is not in the state$/);
 });
 
-test('a page that did not become ready is not compared, and a page that cannot start from its state says so', async () => {
+test('a result rendered without pageMarkup cannot be compared, and the error says how to render it', async () => {
   const definition = pageWith((get) => get('plain'));
   const result = await renderPage(definition.create, { url: '/', dev: true });
+  try {
+    assert.throws(() => findHydrationProblems({ create: definition.create, createShell: undefined, url: '/', result, where: 'x' }), /findHydrationProblems: the result has no pageHtml\. Render with renderPage\(\.\.\., \{ pageMarkup: true \}\)/);
+  } finally {
+    result.ui.destroy();
+  }
+});
+
+test('a page that did not become ready is not compared, and a page that cannot start from its state says so', async () => {
+  const definition = pageWith((get) => get('plain'));
+  const result = await renderPage(definition.create, { url: '/', dev: true, pageMarkup: true });
   try {
     assert.deepEqual(findHydrationProblems({ create: definition.create, createShell: undefined, url: '/', result: { ...result, timedOut: true }, where: 'x' }), []);
     const broken = findHydrationProblems({ create: () => { throw new Error('no state for me'); }, createShell: undefined, url: '/', result, where: '/ /' });
@@ -90,7 +100,7 @@ test('the time, the time zone and the locale are put back after a check, even wh
   const realFormat = Number.prototype.toLocaleString;
   const realNumberFormat = Intl.NumberFormat;
   await problemsOf(pageWith(() => `${Date.now()} ${Math.random()} ${(1).toLocaleString()}`));
-  const result = await renderPage(pageWith((get) => get('plain')).create, { url: '/', dev: true });
+  const result = await renderPage(pageWith((get) => get('plain')).create, { url: '/', dev: true, pageMarkup: true });
   findHydrationProblems({ create: () => { throw new Error('boom'); }, url: '/', result, where: 'x' });
   result.ui.destroy();
   assert.equal(Date, realDate);

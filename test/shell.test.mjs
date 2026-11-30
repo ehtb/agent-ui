@@ -193,6 +193,18 @@ test('a page that cannot start inside the shell the server wrote stays in the sh
 
 // ---------------------------------------------------------------------------------------------------- the server
 
+test('with pageMarkup, the page\'s own markup is read in the same moment as the state, even when stateForBrowser waits and the page changes meanwhile', async () => {
+  const changesLater = () => (api) => { setTimeout(() => api.dispatch('cart.empty', {}), 5); };
+  const definition = define(makeShell(), { plugins: [changesLater] });
+  const hook = async (state) => { await new Promise((done) => setTimeout(done, 30)); return state; };
+  const result = await renderPage(definition.create, { dev: false, url: '/', createShell: definition.createShell, stateForBrowser: hook, pageMarkup: true });
+  assert.equal(result.browserState.cart.lines.length, 2);
+  assert.match(result.pageHtml, /^<section data-id="page-view">5<\/section>$/, 'the page as the state the document carries makes it, not as it became while the hook waited');
+  assert.ok(result.html.includes(result.pageHtml), 'and it is the page inside the shell\'s markup');
+  const without = await renderPage(definition.create, { dev: false, url: '/', createShell: definition.createShell });
+  assert.equal('pageHtml' in without, false, 'a render that was not asked for it does not serialize the page twice');
+});
+
 test('the server renders the shell with the page inside it, from the page\'s state, and the document mounts at the shell', async () => {
   const definition = define(makeShell());
   const result = await renderPage(definition.create, { dev: false, url: '/product/3', createShell: definition.createShell });

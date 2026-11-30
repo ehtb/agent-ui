@@ -101,18 +101,22 @@ for (const dev of [true, false]) {
       assert.equal(findElements(differing, (element) => element.localName === 'li')[0].textContent, 'closed');
       assert.equal(reports.length, 1);
       assert.equal(reports[0].code, 'AUI0305');
-      assert.deepEqual(Object.keys(reports[0].details).sort(), ['created', 'first', 'removed']);
+      assert.deepEqual(Object.keys(reports[0].details).sort(), ['created', 'first', 'insideId', 'kind', 'removed']);
+      assert.equal(reports[0].details.kind, 'element');
+      assert.equal(reports[0].details.insideId, '0', 'the element the first difference is inside, kept in production too');
       // The real module words the difference in both modes (a production build swaps it for the stub, which answers null: the next test).
       assert.match(reports[0].message, /^the first render differs from the markup the server wrote: \d+ nodes? made again, \d+ removed\. First difference: expected <ul data-id="0\.0\.otherwise\.0"> in <div data-id="0">, found <ul data-id="0\.0\.when\.0">\./);
     });
   });
 }
 
-test('a production build reports the counts alone as a code with details, and decodeError turns them back into the sentence', async () => {
+test('a production build reports the counts and the place of the first difference as a code with details, and decodeError turns them back into the sentence', async () => {
   const { decodeError } = await import('../src/error-messages.js');
-  const production = 'AUI0305 {"created":4,"removed":2,"first":null}';
-  assert.match(decodeError(production).text, /^the first render differs from the markup the server wrote: 4 nodes made again, 2 removed\. The page works, but those nodes were not taken over\. Run `agent-ui check`/);
-  assert.match(decodeError('AUI0305 {"created":1,"removed":0,"first":null}').text, /: 1 node made again, 0 removed\./);
+  const production = 'AUI0305 {"created":4,"removed":2,"first":null,"kind":"element","insideId":"0.3"}';
+  assert.match(decodeError(production).text, /^the first render differs from the markup the server wrote: 4 nodes made again, 2 removed\. First difference: an element the server did not write, inside the element with data-id "0\.3"\. The page works, but those nodes were not taken over: the browser renders from the state the document carries/);
+  assert.match(decodeError('AUI0305 {"created":0,"removed":1,"first":null,"kind":"extra","insideId":null}').text, /1 removed\. First difference: a node the server wrote that the render does not make, at the root\./);
+  assert.match(decodeError(production).text, /`agent-ui check` reports the last three, but it renders without data and without a visitor.*`renderFirstPass` of its `browserState`/);
+  assert.match(decodeError('AUI0305 {"created":1,"removed":0,"first":null}').text, /: 1 node made again, 0 removed\. The page works/);
   assert.match(decodeError('AUI0305 {"created":0,"removed":0,"first":"boom","restarted":true}').text, /could not be taken over \(boom\), so the page was rendered again from nothing/);
 });
 

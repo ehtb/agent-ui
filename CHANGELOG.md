@@ -2,6 +2,14 @@
 
 The project follows [semantic versioning](https://semver.org/) from 1.0.0. Until then a minor version (0.x.0) may change the grammar, an API or a message, and the entry says how to move. What counts as the public surface is in `README.md`, "Browser Support, Stability & Maturity".
 
+## 0.7.1 - 2026-11-30
+
+### Fixed
+
+- **A resource that finished while the server waited for `stateForBrowser` no longer causes an AUI0305.** `renderPage` read the state, awaited `stateForBrowser`, then serialized the HTML, so a resource that finished during the wait was in the markup but not in the state the document carries, and the browser's first render differed from the server's. The markup is now read right after the state. `pageHtml` is eager and only built with the new `pageMarkup` option, which `agent-ui check` passes.
+- **AUI0305 says where the difference is.** It keeps the kind of the first difference and the `data-id` of the element it is inside in production builds, and its message names the likely causes and how to find one that needs real data.
+- **The test Chrome helper keeps Chrome's output when Chrome does not start, and uses the temp folder instead of `/dev/shm` on CI** (`test/support/browser.mjs`).
+
 ## 0.7.0 - 2026-11-21
 
 Packed locally as `0.7.0-pre.N`. Nothing here is removed; the one entry under Changed says how to move.

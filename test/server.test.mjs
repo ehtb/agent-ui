@@ -192,6 +192,31 @@ test('the signal of a render reaches the data requests of its resources', async 
   assert.equal(requestArgument, undefined, 'without a request, the signal wrapper adds no null third argument');
 });
 
+test('the markup and the state of a render are read in the same moment, even when stateForBrowser waits and a resource finishes meanwhile', async () => {
+  const create = (environment) => {
+    const ui = app({
+      dev: false,
+      namespaces: { late: { state: { text: '' }, actions: { arrive: { args: {}, run: (store) => store.set('text', 'arrived') } } } },
+      spec: { tag: 'p', id: 'late', children: { state: 'late.text' } },
+      root: environment.root,
+      initialState: environment.initialState,
+    });
+    setTimeout(() => ui.dispatch('late.arrive', {}), 5); // data the page's ready does not wait for
+    return ui;
+  };
+  const result = await renderPage(create, { dev: false, stateForBrowser: async (state) => { await sleep(30); return state; } });
+  assert.equal(result.browserState.late.text, '');
+  assert.doesNotMatch(result.html, /arrived/, 'the markup shows the state the document carries, not a later one: the browser would make the difference again (AUI0305)');
+});
+
+test('pageMarkup is a boolean, and for a page without a shell pageHtml is the markup itself', async () => {
+  const create = (environment) => app({ dev: false, namespaces: { n: { state: { a: 1 } } }, spec: { tag: 'p', id: 'n', children: { state: 'n.a' } }, root: environment.root, initialState: environment.initialState });
+  const result = await renderPage(create, { dev: false, pageMarkup: true });
+  assert.equal(result.pageHtml, result.html);
+  assert.equal('pageHtml' in (await renderPage(create, { dev: false })), false);
+  await assert.rejects(renderPage(create, { dev: false, pageMarkup: 'yes' }), /renderPage: pageMarkup is "yes"\. Pass pageMarkup: true to get `pageHtml`/);
+});
+
 test('renderPage stops on abort instead of waiting for a page or returning a partial render', async () => {
   let destroyed = false;
   const create = (environment) => {
@@ -320,7 +345,7 @@ test('createServerWindow exposes location parts for plugins', () => {
 });
 
 test('renderPage refuses an option it does not know, with a suggestion', async () => {
-  await assert.rejects(renderPage(() => assert.fail('never created'), { dev: false, fetchFuncton: () => {} }), /renderPage: unknown option "fetchFuncton"\. Did you mean "fetchFunction"\? Allowed options: url, fetchFunction, timeoutMs, dev, initialState, createShell, request, stateForBrowser, signal, basePath/);
+  await assert.rejects(renderPage(() => assert.fail('never created'), { dev: false, fetchFuncton: () => {} }), /renderPage: unknown option "fetchFuncton"\. Did you mean "fetchFunction"\? Allowed options: url, fetchFunction, timeoutMs, dev, initialState, createShell, request, stateForBrowser, signal, basePath, pageMarkup/);
 });
 
 test('the server window can add and remove listeners, and the environment of a render says isServerRendering', async () => {
