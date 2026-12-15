@@ -7,8 +7,8 @@
 //
 // Every check throws one Error: where, what is wrong, how to fix it, with "Did you mean" for near misses.
 import { didYouMean, fail } from './messages.js';
-import { BINDING_KEYS, DELEGATED_EVENTS, KEY_EVENTS, SVG_SHARED_TAGS, SVG_TAGS, isBinding, isPlainObject } from './spec-core.js';
-import { ACTION_NAME, ATTRIBUTES, ATTRIBUTE_PREFIXES, isPrefixedAttribute, isReservedAttribute, HANDLER_OPTIONS, OPERAND_COUNTS, ROW_PATH, ROW_STATE_PATH, STATE_PATH, SVG_ATTRIBUTES, VOID_TAGS } from './grammar.js';
+import { BINDING_KEYS, DELEGATED_EVENTS, KEY_EVENTS, isBinding, isPlainObject } from './spec-core.js';
+import { SVG_SHARED_TAGS, SVG_TAGS, ACTION_NAME, ATTRIBUTES, ATTRIBUTE_PREFIXES, isPrefixedAttribute, isReservedAttribute, HANDLER_OPTIONS, OPERAND_COUNTS, ROW_PATH, ROW_STATE_PATH, STATE_PATH, SVG_ATTRIBUTES, VOID_TAGS } from './grammar.js';
 import { IDENTIFIER } from './namespaces.js';
 import { checkKeyChord } from './handler-checks.js';
 

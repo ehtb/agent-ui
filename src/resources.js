@@ -28,20 +28,22 @@
 // AbortSignal (`init.signal`), aborted when a newer request replaces it or `request` returns null, so the network work
 // stops too; the aborted request's rejection is never reported. A fetchFunction that ignores `signal` still works.
 
-import { didYouMean, fail, failOwnedTwice } from './messages.js';
 import { markPagePlugin } from './spec-core.js';
+import { codedError } from './errors.js';
+import { checkResources, ownershipOf } from './resources-checks.js';
 
-const describeArgs = (args) => JSON.stringify(args || {});
+// What `request` answered, checked when it answers, in production too: the answer depends on the state, so development may never see the
+// case that breaks, and a production build reports it as AUI0402 with small details instead of loading nothing or fetching "undefined".
+// The allowed keys are named again in the sentence of AUI0402 (src/error-messages.js), which a production build does not carry.
 const REQUEST_KEYS = ['url', 'method', 'headers', 'body'];
-const RESOURCE_KEYS = ['watch', 'request', 'onStart', 'onSuccess', 'onError', 'onCancel', 'onIdle', 'owns', 'response', 'delayMs', 'revalidate'];
-const REVALIDATE_VALUES = ['never'];
-// What `request` answered, checked when it answers: a plain object with a `url` and nothing the fetch would silently ignore.
-const checkRequest = (where, request) => {
-  if (typeof request !== 'object' || Array.isArray(request)) fail(where, `request() returned ${request === undefined ? 'undefined' : JSON.stringify(request)}`, 'Return { url, method?, headers?, body? }, or null for "nothing to load right now"');
-  if (typeof request.url !== 'string' || !request.url) fail(where, `request() returned no "url" (got ${JSON.stringify(request.url)})`, 'Return { url: "/api/items" }; url is a non-empty string');
-  for (const key of Object.keys(request)) if (!REQUEST_KEYS.includes(key)) fail(where, `request() returned the unknown key "${key}"`, `${didYouMean(key, REQUEST_KEYS)}Allowed keys: ${REQUEST_KEYS.join(', ')}`);
+const shortJson = (value) => (value === undefined ? 'undefined' : String(JSON.stringify(value)).slice(0, 80));
+const checkRequest = (namespace, definition, index, request) => {
+  const resource = { namespace, resource: index + 1, ...(typeof definition.onStart === 'string' && { onStart: definition.onStart }) };
+  if (typeof request !== 'object' || Array.isArray(request)) throw codedError('AUI0402', { ...resource, problem: 'not-a-request', got: shortJson(request) });
+  if (typeof request.url !== 'string' || !request.url) throw codedError('AUI0402', { ...resource, problem: 'no-url', got: shortJson(request.url) });
+  const unknown = Object.keys(request).find((key) => !REQUEST_KEYS.includes(key));
+  if (unknown !== undefined) throw codedError('AUI0402', { ...resource, problem: 'unknown-key', key: unknown });
 };
-const lifecycleOf = (definition) => [definition.onStart, definition.onSuccess, definition.onError, definition.onCancel, definition.onIdle].filter(Boolean);
 
 // The plugin as a page lists it (`plugins: [withResources]`, src/pages.js): a page that imports it is the page that gets the
 // resources code, and a page without resources downloads none of it.
@@ -52,107 +54,22 @@ export const withResources = markPagePlugin(function withResources({ fetchFuncti
 // `serverRendered` is true when the app started from state a server wrote into the document (src/hydrate.js): a resource with
 // `revalidate: 'never'` then trusts that state instead of loading it a second time on mount.
 export const resources = (fetchFunction, { win = globalThis, serverRendered = false } = {}) => (api) => {
-  // The page form (withResources) passes the environment's fetch; `resources` itself takes the function to call, not an environment.
-  // A page that lists `resources` instead of `withResources` reaches this with the environment object, and is told the fix. A null
-  // or other missing function is named by the resource's own check below, with the resource it belongs to.
-  if (fetchFunction !== null && typeof fetchFunction === 'object') fail('resources', 'fetchFunction is an object, not a function', "In a page.js write `plugins: [withResources]`, which passes the environment's fetchFunction; in app() write resources(fetchFunction), the function itself");
   api.claim('resources');
-  const declared = api.actions();
-  const stateKeys = Object.entries(api.state()).flatMap(([namespace, values]) => Object.keys(values).map((key) => `${namespace}.${key}`));
-  const knownKeys = api.keys();
-  const ownerByKey = new Map();
-  // Every mistake names the namespace and the resource (by position and, when it has one, its onStart action) and says what to write.
-  const describe = (namespace, definition, index) => `namespace "${namespace}" resource #${index + 1}${typeof definition?.onStart === 'string' ? ` (${namespace}.${definition.onStart})` : ''}`;
   const qualify = (namespace, name) => (name.includes('.') ? name : `${namespace}.${name}`);
-  const checkDefinition = (namespace, definition, index) => {
-    const where = describe(namespace, definition, index);
-    if (!definition || typeof definition !== 'object' || Array.isArray(definition)) fail(where, 'a resource must be a plain object', "Write { watch: ['key'], request: (values) => ({ url }), onStart, onSuccess, onError }");
-    for (const key of Object.keys(definition)) {
-      if (!RESOURCE_KEYS.includes(key)) fail(where, `unknown key "${key}"`, `${didYouMean(key, RESOURCE_KEYS)}Allowed keys: ${RESOURCE_KEYS.join(', ')}`);
-    }
-    for (const key of ['watch', 'request', 'onStart', 'onSuccess', 'onError']) {
-      if (definition[key] === undefined) fail(where, `"${key}" is missing`, `Add "${key}" (required: watch, request, onStart, onSuccess, onError)`);
-    }
-    if (!Array.isArray(definition.watch)) fail(where, '"watch" must be a list of state or derived keys', "Write watch: ['query']; use [] to run once at mount");
-    for (const key of definition.watch) {
-      if (typeof key === 'string' && key.startsWith(`${namespace}.`)) fail(where, `watch key "${key}" is in this namespace`, `Write "${key.slice(namespace.length + 1)}" without the namespace; only other namespaces are written with it`);
-      const qualified = typeof key === 'string' ? qualify(namespace, key) : key;
-      // The namespace's own keys are written plain, so they are suggested and listed plain.
-      const writtenKeys = knownKeys.map((known) => (known.startsWith(`${namespace}.`) ? known.slice(namespace.length + 1) : known));
-      if (!knownKeys.includes(qualified)) fail(where, `watch key "${key}" is not a state key or derived value`, `${didYouMean(key, writtenKeys)}Known keys: ${writtenKeys.join(', ')}`);
-    }
-    if (typeof definition.request !== 'function') fail(where, '"request" must be a function', 'Write request: (values) => ({ url }) or null for "nothing to load"');
-    if (definition.response !== undefined && typeof definition.response !== 'function') fail(where, `"response" is ${JSON.stringify(definition.response)}`, 'Write a function that throws when the data does not fit, for example response: Items.parse (zod), or leave it out');
-    if (definition.delayMs !== undefined && !(Number.isFinite(definition.delayMs) && definition.delayMs >= 0)) fail(where, `"delayMs" is ${JSON.stringify(definition.delayMs)}`, 'Write a number of milliseconds, 0 or more (the debounce of search-as-you-type; 0 loads at once), or leave it out');
-    if (definition.revalidate !== undefined && !REVALIDATE_VALUES.includes(definition.revalidate)) {
-      fail(where, `"revalidate" is ${JSON.stringify(definition.revalidate)}`, `Write revalidate: 'never' to trust the state a server render embedded, or leave it out (the resource runs on mount as usual). Allowed values: ${REVALIDATE_VALUES.join(', ')}`);
-    }
-    if (definition.revalidate === 'never' && !definition.owns?.length) {
-      fail(where, '"revalidate: \'never\'" needs "owns"', "List the state keys the server render wrote, for example owns: ['items', 'status']; without them a later state change cannot be told apart from the first server-rendered one");
-    }
-  };
-  const requireAction = (namespace, definition, index, field, expectedArgs) => {
-    const actionName = definition[field];
-    const where = describe(namespace, definition, index);
-    if (typeof actionName !== 'string' || actionName.includes('.')) fail(where, `${field} must be the verb of an action of "${namespace}", got ${JSON.stringify(actionName)}`, `Write the action's name without the namespace, for example ${field}: 'loading'; a resource drives actions of its own namespace`);
-    const qualified = qualify(namespace, actionName);
-    if (!(qualified in declared)) {
-      const verbs = Object.keys(declared).filter((name) => name.startsWith(`${namespace}.`)).map((name) => name.slice(namespace.length + 1));
-      fail(where, `${field} action "${actionName}" does not exist in "${namespace}"`, `${didYouMean(actionName, verbs)}Declare it in the actions of "${namespace}": ${actionName}: { args: ${describeArgs(expectedArgs)}, run: (store${Object.keys(expectedArgs).length ? ', args' : ''}) => ... }`);
-    }
-    if (describeArgs(declared[qualified]) !== describeArgs(expectedArgs)) {
-      fail(where, `action ${qualified} must declare args ${describeArgs(expectedArgs)} (found ${describeArgs(declared[qualified])})`, `Change the args of '${qualified}' to ${describeArgs(expectedArgs)}`);
-    }
-  };
-
   const definitionsByNamespace = Object.entries(api.namespaces()).flatMap(([namespace, declaration]) => (declaration.resources ?? []).map((definition, index) => ({ namespace, definition, index })));
-
-  // Found at install, not at the first request: a page that lists resources needs something to fetch with.
-  if (definitionsByNamespace.length && typeof fetchFunction !== 'function') {
-    const [{ namespace, definition, index }] = definitionsByNamespace;
-    fail(describe(namespace, definition, index), `there is no fetch function (got ${fetchFunction === null ? 'null' : typeof fetchFunction})`, 'Pass one: resources(fetch) for a plain app, or give the page environment a fetchFunction (src/pages.js, server/render-page.js); tests pass createFakeFetch(...)');
-  }
+  // Every mistake in a declaration is found at install, not at the first request (src/resources-checks.js, left out of production builds).
+  checkResources(api, fetchFunction, definitionsByNamespace);
 
   definitionsByNamespace.forEach(({ namespace, definition, index }) => {
-    const where = describe(namespace, definition, index);
-    checkDefinition(namespace, definition, index);
-    requireAction(namespace, definition, index, 'onStart', {});
-    requireAction(namespace, definition, index, 'onSuccess', { data: 'json' });
-    requireAction(namespace, definition, index, 'onError', { message: 'string' });
-    if (definition.onCancel !== undefined) requireAction(namespace, definition, index, 'onCancel', {});
-    if (definition.onIdle !== undefined) requireAction(namespace, definition, index, 'onIdle', {});
-    if (definition.owns !== undefined) {
-      if (!Array.isArray(definition.owns)) fail(where, '"owns" must be a list of state keys', "Write owns: ['list', 'status']");
-      const ownKeys = stateKeys.filter((key) => key.startsWith(`${namespace}.`)).map((key) => key.slice(namespace.length + 1));
-      for (const key of definition.owns) {
-        if (typeof key === 'string' && key.includes('.')) fail(where, `owns key "${key}" is written with a namespace`, `A resource owns state of its own namespace only; write "${key.slice(key.indexOf('.') + 1)}" without it, or move the resource to the namespace that holds "${key}"`);
-        if (key in api.derived()[namespace]) fail(where, `owns key "${key}" is a derived value, not a state key`, 'List only state keys in "owns"');
-        if (!ownKeys.includes(key)) fail(where, `owns key "${key}" is not a state key of "${namespace}"`, `${didYouMean(key, ownKeys)}State keys of "${namespace}": ${ownKeys.join(', ')}`);
-        if (definition.watch.includes(key)) fail(where, `key "${key}" is in both "watch" and "owns"`, `"watch" is the input and "owns" is the output; remove "${key}" from one of them`);
-        if (ownerByKey.has(`${namespace}.${key}`)) failOwnedTwice(where, key, ownerByKey.get(`${namespace}.${key}`));
-        ownerByKey.set(`${namespace}.${key}`, where);
-      }
-    }
-  });
-
-  definitionsByNamespace.forEach(({ namespace, definition, index }) => {
-    const where = describe(namespace, definition, index);
-    const lifecycleActions = lifecycleOf(definition).map((name) => qualify(namespace, name));
-    const owns = definition.owns?.length
-      ? {
-          where,
-          keys: definition.owns.map((key) => qualify(namespace, key)),
-          allowedActions: lifecycleActions,
-          message: (key) =>
-            `store.set("${key}"): state key "${key}" is owned by ${where} and can only be written by its lifecycle actions (${lifecycleActions.join(', ')}). To change what ${where} loads, write one of its watched keys (${definition.watch.join(', ') || 'none'}) from the action; the resource then loads again and its lifecycle actions update the owned keys`,
-        }
-      : undefined;
+    // The keys only its lifecycle actions may write, which development refuses from any other action (src/ui.js); none in production.
+    const owns = ownershipOf(namespace, definition, index);
     const dispatchLifecycle = (field, args) => api.dispatch(qualify(namespace, definition[field]), args);
 
     let latestRequestId = 0;
     let timer = null;
     let controller = null; // of the request in flight; null when nothing is in flight
     let active = false; // true once a request has started and until a null request resets it
+    let replacedInFlight = false; // a request in flight was cancelled for the debounced one that waits (delayMs); onCancel is owed if it never starts
     let firstRun = true; // the watch calls once at install: that is the load a server render may already have done
 
     const load = (request) => {
@@ -160,6 +77,7 @@ export const resources = (fetchFunction, { win = globalThis, serverRendered = fa
       const requestId = ++latestRequestId;
       const isCurrent = () => requestId === latestRequestId;
       controller?.abort(); // a newer request replaces the one in flight
+      replacedInFlight = false;
       const ownController = new AbortController();
       controller = ownController;
       active = true;
@@ -193,7 +111,8 @@ export const resources = (fetchFunction, { win = globalThis, serverRendered = fa
             }
             throw new Error(message);
           }
-          return response.json();
+          // 204 and 205 carry no body by definition: the data is null, not a JSON error.
+          return response.status === 204 || response.status === 205 ? null : response.json();
         })
         .then((data) => {
           // A response that arrives while the app replays its log is not part of that log: it would be dispatched twice.
@@ -223,6 +142,7 @@ export const resources = (fetchFunction, { win = globalThis, serverRendered = fa
       latestRequestId++;
       if (timer !== null) win.clearTimeout(timer);
       timer = null;
+      replacedInFlight = false; // the debounce that owed an onCancel is gone with its timer
       controller?.abort();
       controller = null;
     });
@@ -232,6 +152,7 @@ export const resources = (fetchFunction, { win = globalThis, serverRendered = fa
       latestRequestId++;
       if (timer !== null) win.clearTimeout(timer);
       timer = null;
+      replacedInFlight = false;
       controller?.abort();
       controller = null;
     });
@@ -244,16 +165,21 @@ export const resources = (fetchFunction, { win = globalThis, serverRendered = fa
         if (api.replaying) return;
         // The server already ran this resource and wrote its output into the state the document carries. Trust it on mount;
         // a later change to a watched key is a real request and loads as usual.
-        if (isFirstRun && definition.revalidate === 'never' && serverRendered) return;
+        if (isFirstRun && definition.revalidate === 'never' && serverRendered) {
+          active = true; // its output is in the state: a later null request makes it idle (onIdle), as one the browser loaded would be
+          return;
+        }
         // The request reads its values under the names it wrote in `watch`.
         const request = definition.request(Object.fromEntries(definition.watch.map((key) => [key, qualifiedValues[qualify(namespace, key)]])));
-        if (request !== null) checkRequest(where, request); // null is "nothing to load"; 0, '', false and undefined are mistakes
+        if (request !== null) checkRequest(namespace, definition, index, request); // null is "nothing to load"; 0, '', false and undefined are mistakes
+        // A debounced request (delayMs) that has not started yet, and took the place of one that was in flight: that one was cancelled.
+        const waiting = timer !== null && replacedInFlight;
         if (timer !== null) win.clearTimeout(timer);
         timer = null;
         if (!request) {
           latestRequestId++; // cancels whatever is in flight
-          if (controller) {
-            controller.abort();
+          if (controller || waiting) {
+            controller?.abort();
             controller = null;
             if (definition.onCancel) dispatchLifecycle('onCancel', {});
             if (definition.onIdle) dispatchLifecycle('onIdle', {});
@@ -261,11 +187,13 @@ export const resources = (fetchFunction, { win = globalThis, serverRendered = fa
             dispatchLifecycle('onIdle', {});
           }
           active = false;
+          replacedInFlight = false;
           return;
         }
         if (definition.delayMs) {
           // The answer to an older request must not show while the newer one waits for its debounce.
           latestRequestId++;
+          replacedInFlight = replacedInFlight || controller !== null;
           controller?.abort();
           controller = null;
           timer = win.setTimeout(() => load(request), definition.delayMs);

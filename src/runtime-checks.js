@@ -1,13 +1,60 @@
-// Development checks of the runtime (src/ui.js) that only produce messages: the per-row state of a namespace (rowState). Production builds replace this module with a stub whose functions do
-// nothing (build/stubs/runtime-checks-omitted.js), so the text of these errors is not downloaded. The code that follows a
-// check does not depend on it: it works with the values the checks would have accepted.
-import { didYouMean, fail } from './messages.js';
+// Development checks of the runtime (src/ui.js) that only produce messages: the options of app(), its plugins, the keys a plugin owns, the
+// per-row state of a namespace (rowState), the keys of lists, and the words of an adoption difference; and the freezing of state that turns
+// a mutation into an error. Production builds replace this module with a stub whose functions do nothing (build/stubs/runtime-checks-omitted.js),
+// so the text of these errors is not downloaded. The code that follows a check does not depend on it: it works with the values the checks
+// would have accepted.
+import { didYouMean, fail, failOwnedTwice } from './messages.js';
+import { PAGE_PLUGIN } from './spec-core.js';
 import { BASE_PATH_ADVICE, isBasePath } from './base-path-checks.js';
 
 // The contract of this module: production builds replace it with build/stubs/runtime-checks-omitted.js, but it can also be in a
 // production build (`--validator=include`) and an app can be made with `dev: false` while it is. So every function here has to work
 // when ui.js passes it nothing because it is not in development (a `null` record, no `dev`-only state), and test/runtime-checks.test.mjs
 // runs the app both ways.
+
+const APP_OPTIONS = ['namespaces', 'initialState', 'spec', 'root', 'plugins', 'dev', 'debug', 'basePath', 'specChecked', 'adopt'];
+
+export const checkAppOptions = (options) => {
+  for (const key of Object.keys(options ?? {})) {
+    if (!APP_OPTIONS.includes(key)) fail('app', `unknown option "${key}"`, `${didYouMean(key, APP_OPTIONS)}Allowed options: ${APP_OPTIONS.join(', ')}`);
+  }
+  const { dev, debug } = options ?? {};
+  if (typeof dev !== 'boolean') fail('app', `dev is ${JSON.stringify(dev) ?? 'missing'}`, 'Pass dev: true while developing (state is frozen and mistakes are reported) and dev: false in production. There is no default, so the mode is always written down');
+  if (debug !== undefined && typeof debug !== 'boolean') fail('app', `debug is ${JSON.stringify(debug)}`, 'Write debug: true to make the browser console show what the app does, or leave it out');
+};
+
+// Development: state is frozen where it is written, so a mutation throws where it happens instead of going unseen. The stub returns the value as it is.
+export const freezeDeep = (value) => {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const key in value) freezeDeep(value[key]);
+  }
+  return value;
+};
+
+export const checkPlugin = (plugin, index) => {
+  if (typeof plugin !== 'function') fail('app', `plugins[${index}] is ${typeof plugin}, not a function`, 'A plugin is (api) => void; a page lists a factory such as withResources in page.js plugins');
+  // A page factory in app() would return its plugin and install nothing (the prop or the resources it handles stay unhandled),
+  // so the package's factories say so. A plugin's own return value is not inspected: `(api) => api.watch(...)` ends with an
+  // unsubscribe function and is a correct plugin.
+  if (plugin[PAGE_PLUGIN]) {
+    fail('app', `plugins[${index}]${plugin.name ? ` ("${plugin.name}")` : ''} is a page plugin factory`, 'A factory (environment) => plugin belongs in page.js plugins; app() takes the plugin itself: follow, moves, resources(fetchFunction), navigation({ ... })');
+  }
+};
+
+// Once every plugin is installed: a namespace that declares resources needs the plugin that loads them.
+export const checkResourcesLoaded = (namespaces, claimed) => {
+  for (const [namespace, definition] of Object.entries(namespaces)) {
+    if (definition.resources?.length && !claimed.has('resources')) {
+      fail(`namespace "${namespace}"`, 'declares resources, but no plugin loads them', 'Add the resources plugin to plugins (resources(fetchFunction), imported from @ehtb/agent-ui/resources); in a page write `plugins: [withResources]`');
+    }
+  }
+};
+
+// api.watch(keys, callback, { owns }): a state key has one owner.
+export const checkOwnedOnce = (owns, key, owners) => {
+  if (key in owners) failOwnedTwice(owns.where, key, owners[key].where);
+};
 
 export const checkBasePath = (basePath) => {
   if (!isBasePath(basePath)) fail('app', `basePath ${JSON.stringify(basePath)} is not allowed`, BASE_PATH_ADVICE);
@@ -112,8 +159,8 @@ export const checkEachKeys = (spec, readList, renderedPaths, checked, report) =>
         items.forEach((item, position) => {
           const key = node.key === '.' ? item : item?.[node.key];
           if (key === undefined || key === null || typeof key === 'object') add('AUI0302', { key: node.key, path });
-          else if (seenKeys.has(key)) add('AUI0303', { value: key, path, key: node.key, source, first: seenKeys.get(key), second: position });
-          else seenKeys.set(key, position);
+          else if (seenKeys.has(String(key))) add('AUI0303', { value: key, path, key: node.key, source, first: seenKeys.get(String(key)), second: position }); // as text, as the runtime compares keys
+          else seenKeys.set(String(key), position);
         });
       }
     }

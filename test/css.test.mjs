@@ -102,3 +102,37 @@ test('CSS import mistakes name the CSS file, the line and the fix', async () => 
     project.cleanup();
   }
 });
+
+test('@charset and @layer order statements may stand before @import, as in CSS: @charset is dropped and @layer is kept', async () => {
+  const { readCssImports } = await import('../build/css-graph.mjs');
+  const result = readCssImports('pages/page.css', '@charset "utf-8";\n@layer base, components;\n@import "./base.css";\n.a { color: red }\n');
+  assert.deepEqual(result.imports.map((entry) => entry.specifier), ['./base.css']);
+  assert.doesNotMatch(result.css, /@charset|@import/);
+  assert.match(result.css, /@layer base, components;/);
+  assert.throws(() => readCssImports('pages/page.css', '@layer base { .a { color: red } }\n@import "./base.css";\n'), /an @import is after other CSS/);
+});
+
+test('@charset is taken out of a file without @import too, a dotted @layer name may stand before @import, and a stylesheet linked from outside the project is refused', async () => {
+  const { symlinkSync, writeFileSync, mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const project = copyFixture('css-site');
+  const outside = mkdtempSync(join(tmpdir(), 'agent-ui-css-outside-'));
+  try {
+    writeFileSync(join(project.root, 'pages/other/page.css'), '@charset "utf-8";\n.other-own { color: red }\n');
+    const { manifest } = await buildSite(project.root);
+    const css = cssOf(project.root, manifest.chunks.other ?? chunkWithSource(manifest, 'pages/other/page.css'));
+    assert.match(css, /\.other-own/);
+    assert.doesNotMatch(css, /@charset/, 'a second @charset in the middle of a chunk is invalid CSS');
+
+    const layered = readCssImports('pages/page.css', '@layer theme.base, theme.components;\n@import "./base.css";\n');
+    assert.deepEqual(layered.imports.map((entry) => entry.specifier), ['./base.css']);
+
+    writeFileSync(join(outside, 'secret.css'), '.secret { color: red }');
+    symlinkSync(join(outside, 'secret.css'), join(project.root, 'shared/linked.css'));
+    writeFileSync(join(project.root, 'pages/other/page.css'), '@import "../../shared/linked.css";\n');
+    await assert.rejects(buildSite(project.root), /"shared\/linked\.css" is a symbolic link to a file outside the project/);
+  } finally {
+    project.cleanup();
+    rmSync(outside, { recursive: true, force: true });
+  }
+});

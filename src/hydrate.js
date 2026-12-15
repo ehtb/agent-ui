@@ -5,7 +5,7 @@
 // and the app's create(env) spreads it over its defaults: state: { ...state, ...env.initialState }.
 
 import { withBase } from './base-path.js';
-import { APP_ELEMENT_ID as appElementId } from './spec-core.js';
+import { APP_ELEMENT_ID as appElementId, STATE_ELEMENT_ID, isPlainObject } from './spec-core.js';
 
 // The element ids every side of server rendering agrees on: the mount point of the app, and the script that carries the server's state to
 // the browser. The renderer (server/), the document builder and the build use these. The id of the mount point is written once, in
@@ -15,12 +15,13 @@ export const APP_ELEMENT_ID = appElementId;
 // The mount point of a shell (src/shell.js), for a page that has one. The page's own mount point, APP_ELEMENT_ID, is then inside it:
 // the shell's spec holds it as an element, and the page app renders into that element.
 export const SHELL_ELEMENT_ID = 'shell';
-export const STATE_ELEMENT_ID = 'agent-ui-state';
+export { STATE_ELEMENT_ID };
 
 export const readServerState = (doc = document, elementId = STATE_ELEMENT_ID) => {
   try {
     const element = doc.getElementById(elementId);
-    return element ? JSON.parse(element.textContent) : {};
+    const state = element ? JSON.parse(element.textContent) : {};
+    return isPlainObject(state) ? state : {}; // state is { namespace: { key: value } }: null or a list is no state
   } catch {
     return {};
   }

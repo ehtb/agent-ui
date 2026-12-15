@@ -8,7 +8,7 @@
 //   });
 //
 // Production (dev: false): content-hashed file names, comments and indentation stripped, and the spec validator left
-// out (a stub replaces src/validate.js, and others the runtime's own message checks, src/runtime-checks.js, the builders' call-site checks, src/spec-checks.js, the page checks, src/pages-checks.js, and those of shells, of syncApps and of windowEvents, src/shell-checks.js, src/sync-apps-checks.js and src/window-events-checks.js; the runtime chunk then contains the validator's shared primitives).
+// out (a stub replaces src/validate.js, and others the runtime's own message checks, src/runtime-checks.js, the builders' call-site checks, src/spec-checks.js, the page checks, src/pages-checks.js, those of shells and their plugins, of resources, of syncApps and of windowEvents, src/shell-checks.js, src/resources-checks.js, src/sync-apps-checks.js and src/window-events-checks.js, and the checks of URL patterns, src/url-pattern-checks.js, which the build ran on every page's pattern; the runtime chunk then contains the validator's shared primitives, and the messages module, src/messages.js, goes only where a module that is left in still uses it).
 // Development (dev: true): stable names, readable output, validator included as a chunk of its own.
 // Both modes leave out the server-only half of pages (src/pages-server.js): a browser never needs it.
 // `validator: 'include' | 'omit'` overrides the default for the chosen mode.
@@ -31,7 +31,7 @@ export const frameworkBuildOptions = ({ dev = false, validator = dev ? 'include'
     // that runs would be new and empty). The validator stays a chunk of its own, as it does in a production build that includes it.
     manualChunks:
       validator === 'omit'
-        ? { 'agent-ui': [at('src/ui.js'), at('src/adopt.js'), at('src/base-path.js'), at('src/spec-core.js'), at('src/validate.js'), at('src/messages.js'), at('src/namespaces.js'), at('src/runtime-checks.js'), at('src/errors.js'), at('src/error-messages.js'), ...(dev ? [at('src/**')] : [])] }
+        ? { 'agent-ui': [at('src/ui.js'), at('src/adopt.js'), at('src/base-path.js'), at('src/spec-core.js'), at('src/validate.js'), at('src/namespaces.js'), at('src/runtime-checks.js'), at('src/errors.js'), at('src/error-messages.js'), ...(dev ? [at('src/**')] : [])] }
         : dev
           ? { validator: [at('src/validate.js'), at('src/nesting.js'), at('src/grammar.js'), at('src/handler-checks.js'), at('src/spec-core.js'), at('src/messages.js'), at('src/namespaces.js'), at('src/runtime-checks.js'), at('src/base-path-checks.js'), at('src/errors.js'), at('src/error-messages.js')], 'agent-ui': [at('src/**')] }
           : { 'agent-ui': [at('src/ui.js'), at('src/adopt.js'), at('src/base-path.js')], validator: [at('src/validate.js'), at('src/nesting.js'), at('src/grammar.js'), at('src/handler-checks.js'), at('src/spec-core.js'), at('src/messages.js'), at('src/namespaces.js'), at('src/runtime-checks.js'), at('src/base-path-checks.js'), at('src/errors.js'), at('src/error-messages.js')] },
@@ -50,6 +50,8 @@ export const frameworkBuildOptions = ({ dev = false, validator = dev ? 'include'
             [at('src/spec-checks.js')]: at('build/stubs/spec-checks-omitted.js'),
             [at('src/pages-checks.js')]: at('build/stubs/pages-checks-omitted.js'),
             [at('src/shell-checks.js')]: at('build/stubs/shell-checks-omitted.js'),
+            [at('src/resources-checks.js')]: at('build/stubs/resources-checks-omitted.js'),
+            [at('src/url-pattern-checks.js')]: at('build/stubs/url-pattern-checks-omitted.js'),
             [at('src/sync-apps-checks.js')]: at('build/stubs/sync-apps-checks-omitted.js'),
             [at('src/window-events-checks.js')]: at('build/stubs/window-events-checks-omitted.js'),
           }

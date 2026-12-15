@@ -32,14 +32,30 @@ Source is written in plain English names and is never minified by us. Minificati
 
 **Tests.** Everything runs headless with `npm test`: the framework tests in `test/` and the example apps in `examples/`, which add conformance and end-to-end tests from the outside (`examples/README.md`). A mutation sanity check caught 11 of 11 deliberate runtime bugs.
 
-**Size.** Production output has comments and indentation stripped, identifiers untouched and the validator omitted.
+**Size.** Production output has comments and indentation stripped, identifiers untouched and the validator omitted. Measured on `test/fixtures/shell-site` in December 2026; the development runtime chunk holds every module of `src/` (below).
 
 | Build | Runtime chunk | Validator chunk |
 |---|---|---|
-| Production | 46.3 KB raw, 12.6 KB gzip | omitted |
-| Development | 149.2 KB raw, 43.9 KB gzip | 74.1 KB raw, 21.6 KB gzip |
+| Production | 53.8 KB raw, 14.1 KB gzip | omitted |
+| Development | 232.2 KB raw, 67.0 KB gzip | 111.6 KB raw, 33.6 KB gzip |
 
-In development the runtime chunk holds all of the framework's own modules (`src/**`), so that the hot swap of a page never evaluates `src/pages.js` twice; those modules used to sit in each page's chunk, so what a development page downloads is the same (227 KB for `examples/basic` when it was measured, 4 KB of it the page). The runtime size sentence is measured with `agent-ui build` on `test/fixtures/shell-site`; `test/docs.test.mjs` fails when the sentence in the README drifts more than 1 KB from a real build. The production runtime grew by about 2 KB raw (0.5 KB gzip) with the fixes of the review that followed (derived values are recomputed before anything reads them, a loop between them is found when it forms, a replay plays no transitions and no events; it was 44.0 KB raw, 12.1 KB gzip), by about 1.5 KB raw (0.3 KB gzip) when `destroy()` and the `soft` attribute were added for soft navigation (it was 34.2 KB raw, 9.7 KB gzip), and by about 4 KB raw (1 KB gzip) when `rowState`, `as` / `row` and the element observers were added (it was 35.7 KB raw, 10.0 KB gzip). Of that, the message text of the checks and of the runtime's errors is not in it (`src/runtime-checks.js` and `src/error-messages.js` are stubs in production, and an error there is a code and its details), and `mountElement` is not in it either: it is a module only the plugins that import it carry. Error codes with `onError` / `report`, the `debug` option and the console is turned on by `debug: true` only (a cookie used to do it) and added about 1.5 KB raw (0.4 KB gzip) in total (it was 41.2 KB raw, 11.4 KB gzip), and the fixes of the review that followed (empty option values, rows that leave with a transition, `watch` after a rolled back action, radios) a little more, to the figure in the table. The development chunks also carry the comments of the source. The build report lists every chunk, so re-measure after a change. A page loads only the plugins it imports. A real minifier through the `transform` hook is expected to shrink it further; this is not measured because none is installed in this environment.
+In development the runtime chunk holds every module of `src/`, so the hot swap of a page never evaluates `src/pages.js` twice. Those modules used to sit in each page's chunk, so a development page downloads as much as before (227 KB for `examples/basic` when it was measured, 4 KB of it the page). Development chunks also keep the comments of the source.
+
+Production leaves out the text of the checks and of the runtime's errors: `src/error-messages.js` and the checks modules are stubs (`replaceModules`, `docs/BUILD.md`), so an error is a code and its details. What a resource's `request()` answers is still checked in production (`AUI0402`), because it depends on the state. `mountElement` is a module that only the plugins importing it carry, and a page loads only the plugins it imports.
+
+How the production runtime reached its size (raw, then gzip, measured at the time of each change):
+
+| Change | Before | Difference |
+|---|---|---|
+| `destroy()` and the `soft` attribute, for soft navigation | 34.2 KB, 9.7 KB | +1.5 KB, +0.3 KB |
+| `rowState`, `as` / `row` and the element observers | 35.7 KB, 10.0 KB | +4 KB, +1 KB |
+| Error codes with `onError` / `report`, and the `debug` option | 41.2 KB, 11.4 KB | +1.5 KB, +0.4 KB |
+| Fixes of the review that followed: derived values recomputed before they are read, a loop between them found when it forms, a replay without transitions or events | 44.0 KB, 12.1 KB | +2 KB, +0.5 KB |
+| December 2026: the development checks of `app()`, resources, the shell's plugins, page plugins and URL patterns, and the freezing of state, moved to stubbed modules; the SVG tag lists moved to the grammar | 57 KB, 15.6 KB | −3 KB, −1.5 KB |
+
+The December change also took the framework code a shop page shares from 52 KB (14.6 KB gzip) to 41.5 KB (11.6 KB gzip).
+
+`test/docs.test.mjs` fails when the size sentence in the README is more than 1 KB away from a build of `test/fixtures/shell-site`. The build report lists every chunk, so re-measure after a change. A minifier through the `transform` hook shrinks the output further: `examples/shop/README.md` gives the shop's sizes after esbuild.
 
 **Update cost.** On the shim DOM, with the benchmark in `examples/todomvc`, toggling one list item costs 3.1 DOM mutations at every list size. Latency grows linearly with rows because derived lists are recomputed in full. These are shim numbers, not browser numbers (details in `examples/todomvc/README.md`).
 
@@ -160,7 +176,7 @@ The criteria are what limits an agent, not a human. For each, what agent-ui offe
 | Edit locality | One named action or one spec node; one folder per page. |
 | Update cost | Fine-grained: 3 mutations per row toggle on the shim. |
 | Delivery | A zero-dependency pipeline, the runtime as a separately cached chunk, per-request rendering, and an optional static build. |
-| Runtime size | 15 KB gzip (54 KB raw) with identifiers unmangled, before any minifier (the table in section 3). |
+| Runtime size | 14 KB gzip (54 KB raw) with identifiers unmangled, before any minifier (the table in section 3). |
 | Training prior | None. Models have not seen this grammar. |
 
 Mechanisms that should favour agents **[hypothesis]**:

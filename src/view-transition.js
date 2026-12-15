@@ -18,8 +18,8 @@
 // The rule is the plugin's own stylesheet, added to the document's `adoptedStyleSheets` (a Content-Security-Policy that forbids inline
 // styles does not stop it), and it applies only to the transitions this plugin starts (the type `agent-ui-page`), so a site's own view
 // transitions are left alone.
-import { fail } from './messages.js';
 import { APP_ELEMENT_ID, markPagePlugin } from './spec-core.js';
+import { checkExtendsNavigation } from './shell-checks.js';
 
 const TRANSITION_NAME = 'agent-ui-page';
 const RULE = `:root:active-view-transition-type(${TRANSITION_NAME})::view-transition-old(root) { display: none; }
@@ -39,9 +39,8 @@ const canNameThePage = (win) => typeof win.ViewTransition === 'function' && 'typ
 
 export const viewTransition = ({ win }) => (api) => {
   if (!win.history) return; // a server renders the shell too, and has nothing to animate
-  if (typeof api.extendNavigation !== 'function') {
-    fail('withViewTransition', 'the shell has no navigation to extend', 'List withNavigation before withViewTransition in the plugins of defineShell: plugins: [withNavigation, withViewTransition]');
-  }
+  checkExtendsNavigation(api, 'withViewTransition');
+  let transitions = 0;
   api.extendNavigation({
     swap: async (update) => {
       const reducedMotion = win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
@@ -54,8 +53,10 @@ export const viewTransition = ({ win }) => (api) => {
       addRule(win);
       // The name is on the slot for the old page's picture too, so it is set before the transition starts and taken off when it ends.
       slot.style.viewTransitionName = TRANSITION_NAME;
+      // A transition that a newer one interrupted ends while the newer one runs: only the newest takes the name off.
+      const number = ++transitions;
       const release = () => {
-        slot.style.viewTransitionName = '';
+        if (number === transitions) slot.style.viewTransitionName = '';
       };
       let transition;
       try {

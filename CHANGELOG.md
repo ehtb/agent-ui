@@ -2,6 +2,57 @@
 
 The project follows [semantic versioning](https://semver.org/) from 1.0.0. Until then a minor version (0.x.0) may change the grammar, an API or a message, and the entry says how to move. What counts as the public surface is in `README.md`, "Browser Support, Stability & Maturity".
 
+## 0.8.0 - 2026-12-15
+
+Nothing is removed. Check these when you upgrade:
+
+- A form, or a POST without a body, sent to `createSsrHandler` from another site is answered 403. A payment provider that posts back to the site needs a route of the host in front of the handler.
+- A form field sent more than once reaches the handler as a list of its values, not as the last one.
+- List keys `1` and `"1"` are the same key: a list that holds both reports a duplicate (`AUI0303`).
+- `agent-ui serve` no longer sends a page's template (`about.html`), `manifest.json` or a dotfile. Ask for a page by its URL.
+- The build and the validator refuse what they accepted before: the paths and names under Security, the text `⟦module:` or `⟦dynamic:` in a source file, a derived value named `rowState` in a namespace that has `rowState`, and an element with the id `agent-ui-state`. Each message says what to write.
+- A production app reports a wrong `request()` answer as `AUI0402` with its details. An `onError` handler that matched the old message should match the code.
+
+### Added
+
+- **`agent-ui dev` renders pages on the server, answers the API and takes form posts**, as `agent-ui serve` does. The render handler runs in a process of its own (`cli/dev-renderer.mjs`), started after every good build, so an edit to a page, a module or the API is answered with the new code. When it cannot start, pages render in the browser as before and the reason is printed.
+- **Tags:** `h4`, `h5`, `h6`, `optgroup`, `picture`, `source`, `canvas`, `video`, `audio` and `iframe`, with their attributes (`controls`, `autoplay`, `loop`, `muted`, `playsinline`, `poster`, `preload`, `sandbox`, `allow`, `allowfullscreen`). An `iframe` needs `title`, holds nothing and takes no `data:` page; `srcdoc` is not in the grammar; `poster` is a checked URL that gets the base path.
+- **Events `toggle`, `close` and `cancel`**, for `details`, `dialog` and popovers. They do not bubble, so the root listens for them in the capture phase, and only a handler on the element that sent one runs.
+
+### Security
+
+- **An SVG animation may not change a URL attribute** (`set`/`animate` with `attributeName="href"`): refused by the validator, removed by the runtime (`AUI0301`).
+- **A request from another site whose body is not JSON is answered 403** by `createSsrHandler`: a URL-encoded, multipart or text form, or a POST without a body (`Sec-Fetch-Site: cross-site`; `same-site` and a browser without the header are judged by `Origin`, which must be the host). A payment provider that posts back needs a route of the host in front of the handler.
+- **Soft navigation stays on the site**: a path starting with `//` is not the site's, and a page script of another origin makes a full page load.
+- **`agent-ui serve` and `agent-ui dev` send fewer files**: no dotfile (but `/.well-known/`), no file a symbolic link puts outside the output, and (`serve`) no page template or `manifest.json`. A Host header with `@`, `/` or whitespace is refused.
+- **The build refuses** an `outDir` that a symbolic link puts outside the project, a `publicDir` outside the project or that is a link, an `assetsDir` or `manualChunks` name that is not a plain name, a package name with `.` or `..`, and a package file linked to outside the package.
+
+### Fixed
+
+- A derived value read by two others that depend on each other is no longer computed from a stale value (diamond dependencies).
+- A keyed list reorder moves the fewest rows (one move for one moved row), and keys `1` and `"1"` count as the same key.
+- A `select` keeps its bound value when its options arrive later.
+- `destroy()` during a pending render, a watch stopped after mount and `replay` after destroy no longer throw or leak.
+- Soft navigation: `route.go(..., { replace: true })` that falls back to a page load replaces the entry; the address changes only when the swap happens; Back to the page shown cancels a pending navigation; the hash is kept on Back; stylesheets and the page script load in parallel.
+- Resources: a 204 or 205 answer is `null` data; `revalidate: 'never'` on a server-rendered page calls `onIdle` when the request becomes `null`; a debounced request that replaced one in flight reports the cancel.
+- `route.ready` waits for every route key; a hot swap does not carry a pending destination; overlapping view transitions release in order.
+- The head reader no longer loses its place after a script or style, and reads tags with a nonce or attributes in any order.
+- Server: a form field sent twice is a list; `/api` itself is the API; a 204 or 304 has no body; a form body error is plain text.
+- URL patterns of the same specificity sort in one order everywhere.
+- Bundler: `export const a = 1, b = 2` exports both names; a method named `import` is not `import()`; a byte order mark is ignored; `?` in a `manualChunks` pattern is one character; the stripper no longer takes quadratic time on large files and reads `/` after `)` of `if (...)`, `#x` and `of` correctly; `@charset` and `@layer` order statements may stand before `@import`; a project's own `src/spec.js` is no longer warned about as the framework's builders.
+- The `moves` plugin reads every row's position before it writes, so a reorder lays the page out once.
+- Soft navigation aborts the download of a document that a newer navigation, Back or destroying the shell left behind.
+- The effect scheduler keeps derived values in a queue of their own, so a flush no longer filters every pending binding once per round.
+- With `treeShake`, an import whose names were all taken out no longer keeps its module (and its chunk) in the page, unless the module does something when it loads.
+- The build report measures each stylesheet once.
+- A production build of a page whose text, or whose shell's text, quotes the bundler's import marker (`⟦module:`) no longer fails: the build writes that data with the bracket escaped.
+
+### Changed
+
+- **Smaller production bundles, with no change to the API.** The runtime went from 57 KB to 54 KB (15.6 to 14.1 KB gzip), and a page of `examples/shop` downloads about 15.5 KB less (4.3 KB after esbuild and gzip). Development checks that were still in production code moved into modules that production builds replace with stubs: the checks of `app()`'s options and plugins, the freezing of state, and the checks of resources, the shell's plugins, page plugins and URL patterns. Writing a head into the document is now a module of its own (`src/head-apply.js`), so soft navigation no longer brings `withHead`.
+- **What a resource's `request()` answers is the coded error `AUI0402`** when it is not `null` or `{ url, method?, headers?, body? }`. It is checked in production too, because it depends on the state; it used to be a message without a code. `decodeError` turns a production report back into the sentence.
+- **The validator refuses** a derived value named `rowState` in a namespace that declares `rowState` (the per-row values are kept in a state key of that name), and an element with the id `agent-ui-state`, the script that carries the server's state.
+
 ## 0.7.1 - 2026-11-30
 
 ### Fixed

@@ -787,3 +787,245 @@ test('createSsrHandler refuses an option it does not know, with a suggestion (th
   await assert.rejects(createSsrHandler({ config, timeoutMs: 0 }), /createSsrHandler: timeoutMs 0 is not allowed/);
   await assert.rejects(createSsrHandler({ config, onTimeout: 'partial' }), /createSsrHandler: onTimeout "partial" is not allowed/);
 });
+
+// ---- review of 2026-12 -------------------------------------------------------------------------------------------------------------
+
+test('a request from another site that is not JSON is refused with 403 (Sec-Fetch-Site, or Origin without it); JSON and same-origin requests are not', async () => {
+  const project = join(sandbox, 'cross-site');
+  mkdirSync(join(project, 'dist'), { recursive: true });
+  writeFileSync(join(project, 'api.mjs'), `export const createApi = () => ({ handle: ({ pathname, body }) => (pathname.startsWith('/api') ? { status: 200, body: { body } } : null) });`);
+  const handler = await createSsrHandler({ config: { api: 'api.mjs', pages: [], outDir: 'dist' }, root: project });
+  const server = createServer((incoming, outgoing) => handler(incoming, outgoing));
+  await new Promise((done) => server.listen(0, done));
+  try {
+    const port = server.address().port;
+    const form = { 'content-type': 'application/x-www-form-urlencoded' };
+    const post = (headers, body = 'a=1') => raw(port, '/api/echo', { method: 'POST', headers, body });
+    const crossSite = await post({ ...form, 'sec-fetch-site': 'cross-site', origin: 'https://evil.example' });
+    assert.equal(crossSite.status, 403);
+    assert.match(crossSite.text, /a request from another site that is not JSON is refused/);
+    assert.match(crossSite.headers['content-type'], /^text\/plain/, 'a browser shows the answer to a form: it is text, not JSON');
+    assert.equal((await post({ ...form, origin: 'https://evil.example' })).status, 403, 'an older browser is judged by its Origin');
+    assert.equal((await post({ ...form, origin: 'null' })).status, 403, 'a sandboxed frame has no origin of this site');
+    assert.equal((await post({ ...form, 'sec-fetch-site': 'same-origin', origin: `http://localhost:${port}` })).status, 200);
+    assert.equal((await post({ ...form, origin: `http://localhost:${port}` })).status, 200);
+    assert.equal((await post(form)).status, 200, 'a client that is no browser says nothing about where it comes from');
+    assert.equal((await post({ 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' }, '{"a":1}')).status, 200, 'JSON across sites is the CORS preflight\'s to decide');
+    // What else a browser sends across sites without asking: a POST with no body, with no content type, or as text/plain.
+    assert.equal((await post({ 'sec-fetch-site': 'cross-site' }, '')).status, 403, 'a body-less POST from another site');
+    assert.equal((await post({ 'content-type': 'text/plain', 'sec-fetch-site': 'cross-site' }, '')).status, 403, 'an empty text/plain POST');
+    assert.equal((await post({ origin: 'https://evil.example' }, '')).status, 403, 'and the same judged by its Origin');
+    // same-site is a sibling subdomain (or http for https): judged by its Origin.
+    assert.equal((await post({ ...form, 'sec-fetch-site': 'same-site', origin: 'https://other.localhost' })).status, 403, 'a sibling subdomain is not this site');
+    assert.equal((await post({ ...form, 'sec-fetch-site': 'same-site', origin: `http://localhost:${port}` })).status, 200);
+    assert.equal((await post({ ...form, 'sec-fetch-site': 'none' })).status, 200, 'typed or bookmarked by the visitor');
+  } finally {
+    server.closeAllConnections?.();
+    server.close();
+  }
+});
+
+test('a form field sent more than once is a list of its values; "/api" itself is the API\'s; a 204 is sent without a body', async () => {
+  const project = join(sandbox, 'form-lists');
+  mkdirSync(join(project, 'dist'), { recursive: true });
+  writeFileSync(join(project, 'api.mjs'), `export const createApi = () => ({ handle: ({ pathname, body }) => (pathname === '/api' ? { status: 200, body: { root: true } } : pathname === '/api/none' ? { status: 204, body: { ignored: true } } : pathname.startsWith('/api/') ? { status: 200, body: { body } } : null) });`);
+  const handler = await createSsrHandler({ config: { api: 'api.mjs', pages: [], outDir: 'dist' }, root: project });
+  const server = createServer((incoming, outgoing) => handler(incoming, outgoing));
+  await new Promise((done) => server.listen(0, done));
+  try {
+    const port = server.address().port;
+    const form = await raw(port, '/api/echo', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'tag=a&name=x&tag=b' });
+    assert.deepEqual(JSON.parse(form.text), { body: { tag: ['a', 'b'], name: 'x' } });
+    const root = await raw(port, '/api');
+    assert.equal(root.status, 200, root.text);
+    assert.deepEqual(JSON.parse(root.text), { root: true });
+    const none = await raw(port, '/api/none');
+    assert.equal(none.status, 204);
+    assert.equal(none.text, '');
+  } finally {
+    server.closeAllConnections?.();
+    server.close();
+  }
+});
+
+test('the static handler sends no file that a symbolic link puts outside its directory, no dotfile (but /.well-known/), and no hidden file', async () => {
+  const { symlinkSync } = await import('node:fs');
+  const site = join(sandbox, 'links');
+  mkdirSync(join(site, '.well-known'), { recursive: true });
+  writeFileSync(join(site, 'index.html'), '<html><body>public</body></html>');
+  writeFileSync(join(site, '.env'), 'SECRET=1');
+  writeFileSync(join(site, '.well-known/security.txt'), 'Contact: x');
+  writeFileSync(join(site, 'manifest.json'), '{}');
+  symlinkSync(join(sandbox, 'outside.txt'), join(site, 'leak.txt'));
+  symlinkSync(join(site, 'index.html'), join(site, 'alias.html'));
+  const server = createStaticServer(site, { hidden: (urlPath) => urlPath === '/manifest.json' });
+  await new Promise((done) => server.listen(0, done));
+  try {
+    const port = server.address().port;
+    const leak = await raw(port, '/leak.txt');
+    assert.equal(leak.status, 404);
+    assert.doesNotMatch(leak.text, /OUTSIDE/);
+    assert.equal((await raw(port, '/alias.html')).status, 200, 'a link that stays inside is followed');
+    assert.equal((await raw(port, '/.env')).status, 404);
+    assert.equal((await raw(port, '/.well-known/security.txt')).status, 200);
+    assert.equal((await raw(port, '/manifest.json')).status, 404);
+  } finally {
+    server.closeAllConnections?.();
+    server.close();
+  }
+});
+
+test('agent-ui serve sends no page template and no manifest.json as a file: the renderer answers for the pages', async () => {
+  const project = join(sandbox, 'serve-templates');
+  mkdirSync(join(project, 'dist/assets'), { recursive: true });
+  const uiModule = pathToFileURL(resolve(import.meta.dirname, '../src/ui.js')).href;
+  writeFileSync(join(project, 'app.mjs'), `import { app } from ${JSON.stringify(uiModule)};
+     export const create = (environment) => app({ dev: true, namespaces: {}, spec: { tag: 'p', id: 'note', children: 'rendered' }, root: environment.root });`);
+  writeFileSync(join(project, 'dist/about.html'), '<html><head><title>x</title></head><body><div id="app"></div><script type="module" src="/assets/a.js"></script></body></html>');
+  writeFileSync(join(project, 'dist/manifest.json'), '{"pages":{}}');
+  writeFileSync(join(project, 'dist/assets/a.js'), 'export {}');
+  const server = await createSsrServer({ config: { pages: [{ name: 'about', path: '/about', app: 'app.mjs', file: 'pages/about/page.js' }], outDir: 'dist' }, root: project });
+  await new Promise((done) => server.listen(0, done));
+  try {
+    const port = server.address().port;
+    assert.match((await raw(port, '/about')).text, /rendered/);
+    assert.equal((await raw(port, '/about.html')).status, 404);
+    assert.equal((await raw(port, '/manifest.json')).status, 404);
+    // On a disk that ignores case (macOS, Windows) these name the same files.
+    for (const path of ['/MANIFEST.JSON', '/About.HTML', '//manifest.json']) assert.equal((await raw(port, path)).status, 404, path);
+    assert.equal((await raw(port, '/assets/a.js')).status, 200);
+  } finally {
+    server.closeAllConnections?.();
+    server.close();
+  }
+});
+
+test('a Host header with user info or a path is no host of this machine, and the list of hosts is compared in lower case', async () => {
+  const { hostsFor, isAllowedHost, checkHosts } = await import('../server/request.mjs');
+  const loopback = hostsFor('127.0.0.1');
+  for (const host of ['attacker.example@localhost', 'localhost/evil', 'localhost?x', 'localhost#x', 'local host']) assert.equal(isAllowedHost({ headers: { host } }, loopback), false, host);
+  assert.equal(isAllowedHost({ headers: { host: 'LOCALHOST:8080' } }, loopback), true);
+  assert.equal(isAllowedHost({ headers: { host: 'example.com' } }, checkHosts(['Example.COM'], 'test')), true);
+  assert.equal(hostsFor('::ffff:127.0.0.1'), loopback);
+  assert.equal(hostsFor('LOCALHOST'), loopback);
+});
+
+test('the build refuses an output directory that a symbolic link puts outside the project, and a publicDir that is a link', async () => {
+  const { symlinkSync } = await import('node:fs');
+  const project = join(sandbox, 'linked-out');
+  const elsewhere = join(sandbox, 'elsewhere-target');
+  mkdirSync(join(project, 'pages/home'), { recursive: true });
+  mkdirSync(join(elsewhere, 'precious'), { recursive: true });
+  symlinkSync(elsewhere, join(project, 'out'));
+  const check = (outDir) => assertSafeOutputDirectory({ projectRoot: project, outDir, entryPaths: ['pages/home'], publicDirectories: [] });
+  assert.throws(() => check('out/precious'), /is outside the project once its symbolic links are followed/);
+  assert.throws(() => check('out/not-yet'), /is outside the project once its symbolic links are followed/, 'also for a folder the build would create');
+  assert.doesNotThrow(() => check('dist'));
+
+  const site = join(sandbox, 'linked-public');
+  mkdirSync(join(site, 'shared'), { recursive: true });
+  writeFileSync(join(site, 'package.json'), '{"type":"module"}');
+  writeFileSync(join(site, 'main.js'), 'export const one = 1;');
+  symlinkSync(join(sandbox), join(site, 'public'));
+  const graph = buildModuleGraph({ projectRoot: site, entries: [{ name: 'main', path: 'main.js' }] });
+  const plan = assignChunks(graph, {});
+  const generated = generateChunks({ projectRoot: site, graph, plan, hash: false, minify: false });
+  assert.throws(() => writeSite({ projectRoot: site, outDir: 'dist', assetsDir: 'assets', graph, plan, generated, publicDir: 'public' }), /publicDir: public is a symbolic link/);
+});
+
+test('the build config allows plain names only for assetsDir and the chunks of manualChunks, and a publicDir inside the project', async () => {
+  const { checkConfig } = await import('../build/config-check.mjs');
+  const problemsOf = (config) => checkConfig(config).join('\n');
+  for (const assetsDir of ['../outside', 'a/b', '.', 'x"y']) assert.match(problemsOf({ assetsDir }), /"assetsDir": ".*" is not a folder name/, assetsDir);
+  assert.equal(problemsOf({ assetsDir: 'static_files-2' }), '');
+  assert.match(problemsOf({ manualChunks: { '../evil': ['a.js'] } }), /manualChunks key "\.\.\/evil": is not a chunk name/);
+  assert.match(problemsOf({ publicDir: '../secrets' }), /"publicDir": "\.\.\/secrets" is outside the project/);
+  assert.match(problemsOf({ publicDir: ['public', '/etc'] }), /"publicDir": "\/etc" is outside the project/);
+  assert.equal(problemsOf({ publicDir: ['public', 'static/files'] }), '');
+});
+
+test('a package name with "." or ".." is refused, and a file a package links to outside itself is not bundled', async () => {
+  const { symlinkSync } = await import('node:fs');
+  const { resolvePackageImport } = await import('../build/resolve-package.mjs');
+  const project = join(sandbox, 'package-links');
+  mkdirSync(join(project, 'node_modules/@scope/lib'), { recursive: true });
+  writeFileSync(join(sandbox, 'secret.js'), 'export const key = "SECRET";');
+  writeFileSync(join(project, 'node_modules/@scope/lib/package.json'), '{"name":"@scope/lib","exports":{".":"./index.js","./leak":"./leak.js"}}');
+  writeFileSync(join(project, 'node_modules/@scope/lib/index.js'), 'export const a = 1;');
+  symlinkSync(join(sandbox, 'secret.js'), join(project, 'node_modules/@scope/lib/leak.js'));
+  assert.ok(resolvePackageImport('@scope/lib', 'main.js', project).endsWith('index.js'));
+  assert.throws(() => resolvePackageImport('@scope/lib/leak', 'main.js', project), /does not exist inside the package/);
+  for (const specifier of ['@scope/../x', '@scope/./lib', '../x/y']) assert.throws(() => resolvePackageImport(specifier, 'main.js', project), /is not a package name/, specifier);
+});
+
+test('the bundler exports every name of one export const, and refuses what it would get wrong: its own marker text and import() of a stylesheet', async () => {
+  const { parseModule } = await import('../build/parse-module.mjs');
+  const parse = (sourceText) => parseModule({ path: 'lib.js', sourceText, resolveImport: (specifier) => specifier.replace('./', '') });
+  assert.deepEqual([...parse('export const a = 1, b = 2;\n').exportedBindings.keys()], ['a', 'b'], 'every name of one export const is exported');
+  assert.deepEqual([...parse('export const a =\n  1,\n  b = f(1, 2),\n  c = { d: [3, 4] };\n').exportedBindings.keys()], ['a', 'b', 'c']);
+  assert.throws(() => parse('export const a = 1, { b } = c;\n'), /lib\.js:1: destructuring exports are not supported/);
+  for (const [code, names] of [['export const a = (x, y) => [x, y];\n', ['a']], ['export const d = 1\nconst e = 2, f = 3;\n', ['d']], ['export const g = h(1, 2)\n;[3, 4].forEach(h)\n', ['g']], ['export const i = 1;\nexport const j = { k: 1, l: 2 };\n', ['i', 'j']]]) {
+    assert.deepEqual([...parse(code).exportedBindings.keys()], names, code);
+  }
+  assert.throws(() => parse('export const label = "⟦module:x.js⟧";\n'), /lib\.js:1: the text "⟦module:" or "⟦dynamic:" is the bundler's own marker/);
+  assert.throws(() => parse("export const load = () => import('./theme.css');\n"), /a stylesheet cannot be loaded with import\(\)/);
+  const notDynamic = parse("const loader = { import: (x) => x };\nexport const value = loader.import('./foo.js');\n");
+  assert.deepEqual(notDynamic.dynamicDependencies, [], 'a method named import is not import()');
+  const withMark = parse('﻿import { q } from "./q.js";\nexport const y = q;\n');
+  assert.deepEqual(withMark.staticDependencies, ['q.js'], 'a byte order mark does not hide the first import');
+});
+
+test('a manualChunks pattern: "?" is one character, and a run of "**" is one', () => {
+  const project = join(sandbox, 'glob-chunks');
+  mkdirSync(join(project, 'lib'), { recursive: true });
+  writeFileSync(join(project, 'package.json'), '{"type":"module"}');
+  for (const name of ['a1', 'ab', 'a']) writeFileSync(join(project, `lib/${name}.js`), `export const ${name === 'a' ? 'a0' : name} = '${name}';`);
+  writeFileSync(join(project, 'main.js'), "import { a1 } from './lib/a1.js';\nimport { ab } from './lib/ab.js';\nimport { a0 } from './lib/a.js';\nexport const all = [a1, ab, a0];");
+  const graph = buildModuleGraph({ projectRoot: project, entries: [{ name: 'main', path: 'main.js' }] });
+  const chunkOf = (pattern) => {
+    const plan = assignChunks(graph, { projectRoot: project, manualChunks: { vendor: [pattern] }, minSharedChunkBytes: 0 });
+    return JSON.stringify(plan, (key, value) => (value instanceof Map ? Object.fromEntries(value) : value instanceof Set ? [...value] : value));
+  };
+  const plan = chunkOf('lib/a?.js');
+  assert.match(plan, /"vendor"/);
+  const vendorModules = JSON.parse(plan);
+  const found = JSON.stringify(vendorModules).match(/"name":"vendor"[^}]*?"modulePaths":\[([^\]]*)\]/)?.[1] ?? JSON.stringify(vendorModules);
+  assert.match(found, /lib\/a1\.js/);
+  assert.match(found, /lib\/ab\.js/);
+  assert.doesNotMatch(found, /lib\/a\.js/, '"?" is one character, not "the one before is optional"');
+  assert.match(chunkOf('**/**/**/a1.js'), /"vendor"/);
+});
+
+test('export const: a line break ends the declaration where automatic semicolon insertion would, so the exported names are the declared ones', async () => {
+  const { parseModule } = await import('../build/parse-module.mjs');
+  const exported = (sourceText) => [...parseModule({ path: 'lib.js', sourceText, resolveImport: (specifier) => specifier }).exportedBindings.keys()];
+  assert.deepEqual(exported('export const pattern = /a,b/\nconst a = 1, b = 2\n'), ['pattern'], 'a regular expression ends the line');
+  assert.deepEqual(exported('let count = 0\nexport const next = count++\nconst a = 1, b = 2\n'), ['next'], 'so does a postfix ++');
+  assert.deepEqual(exported('export const a = 1\n  + 2,\n  b = 3;\n'), ['a', 'b'], 'a next line that starts with an operator goes on');
+  assert.deepEqual(exported('export const list = [1, 2]\n  .map((x) => x),\n  size = 2\n'), ['list', 'size']);
+  assert.deepEqual(exported('export const a = 1\n, b = 2\n'), ['a', 'b']);
+  assert.deepEqual(exported('export const a = 1\nlet x = 0, y = 1\n'), ['a'], 'a next line that starts a statement ends it');
+});
+
+test('the build compares the output directory with the folders it reads where they really are, and copies no publicDir that a link puts outside', async () => {
+  const { symlinkSync } = await import('node:fs');
+  const project = join(sandbox, 'link-to-itself');
+  mkdirSync(join(project, 'pages/home'), { recursive: true });
+  symlinkSync('.', join(project, 'out')); // out -> the project itself
+  assert.throws(() => assertSafeOutputDirectory({ projectRoot: project, outDir: 'out/pages', entryPaths: ['pages/home'], publicDirectories: [] }), /contains "pages\/home", which the build reads|contains "pages", which the build reads/);
+  writeFileSync(join(project, 'package.json'), '{}');
+  assert.throws(() => assertSafeOutputDirectory({ projectRoot: project, outDir: 'out', entryPaths: [], publicDirectories: [] }), /is the project root|contains a package\.json/);
+
+  const site = join(sandbox, 'linked-on-the-way');
+  mkdirSync(join(sandbox, 'outside-shared/files'), { recursive: true });
+  writeFileSync(join(sandbox, 'outside-shared/files/secret.txt'), 'secret');
+  mkdirSync(site, { recursive: true });
+  writeFileSync(join(site, 'package.json'), '{"type":"module"}');
+  writeFileSync(join(site, 'main.js'), 'export const one = 1;');
+  symlinkSync(join(sandbox, 'outside-shared'), join(site, 'shared'));
+  const graph = buildModuleGraph({ projectRoot: site, entries: [{ name: 'main', path: 'main.js' }] });
+  const plan = assignChunks(graph, {});
+  const generated = generateChunks({ projectRoot: site, graph, plan, hash: false, minify: false });
+  assert.throws(() => writeSite({ projectRoot: site, outDir: 'dist', assetsDir: 'assets', graph, plan, generated, publicDir: 'shared/files' }), /publicDir: shared\/files is outside the project once its symbolic links are followed/);
+  assert.ok(!existsSync(join(site, 'dist/secret.txt')));
+});

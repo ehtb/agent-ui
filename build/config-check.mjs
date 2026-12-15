@@ -5,6 +5,7 @@
 //
 // Used by loadConfig (so every command reads a checked config) and by tests. The keys are the ones docs/BUILD.md lists.
 // Which pages exist is not configured: it follows from the folders below pages/ (build/pages.mjs).
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { didYouMean } from '../src/messages.js';
 import { BASE_PATH_ADVICE, isBasePath } from '../src/base-path-checks.js';
 import { checkProjectChecks } from './project-checks.mjs';
@@ -14,6 +15,12 @@ const KEYS = ['outDir', 'assetsDir', 'publicDir', 'hash', 'minify', 'sourceMaps'
 export const BUDGET_KEYS = ['pageGzipBytes', 'stylesheetsGzipBytes', 'stateBytes', 'elements', 'listRows'];
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isText = (value) => typeof value === 'string' && value !== '';
+const isPlainName = (value) => /^[A-Za-z0-9_-]+$/.test(value);
+// A path written relative to the project root that stays inside it (the project root is the current directory, build/config.mjs).
+const isInsideProject = (path) => {
+  const inside = relative('/project', resolve('/project', path));
+  return inside !== '' && inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside);
+};
 
 export const checkConfig = (config) => {
   if (!isObject(config)) return [`build config: the file must export an object, or a function that returns one (got ${config === null ? 'null' : typeof config}). Write: export default ({ dev }) => ({ outDir: 'dist' })`];
@@ -32,7 +39,14 @@ export const checkConfig = (config) => {
   }
   if (config.publicDir !== undefined && config.publicDir !== null && !isText(config.publicDir) && !(Array.isArray(config.publicDir) && config.publicDir.every(isText))) {
     add('"publicDir"', 'must be a directory name or a list of them', "Write publicDir: 'public'");
+  } else {
+    // Its files are published as they are: a folder outside the project could publish anything on the machine.
+    for (const directory of [config.publicDir ?? []].flat()) {
+      if (isText(directory) && !isInsideProject(directory)) add('"publicDir"', `"${directory}" is outside the project`, 'Name a folder inside the project, such as "public"');
+    }
   }
+  // assetsDir and the names of manualChunks become file and folder names in the output and text in the generated code: a plain name only.
+  if (isText(config.assetsDir) && !isPlainName(config.assetsDir)) add('"assetsDir"', `"${config.assetsDir}" is not a folder name`, "Write a name of letters, digits, '-' and '_', such as 'assets'");
   for (const key of ['transform', 'treeShake', 'fetchFunction', 'stateForBrowser']) {
     if (config[key] !== undefined && config[key] !== null && typeof config[key] !== 'function') add(`"${key}"`, 'must be a function', key === 'treeShake' ? 'Write treeShake: esbuildTreeShake(esbuild), with import { esbuildTreeShake } from \'@ehtb/agent-ui/build/tree-shake.mjs\' (docs/BUILD.md, "Tree shaking")' : `Write ${key}: (…) => …`);
   }
@@ -52,6 +66,7 @@ export const checkConfig = (config) => {
   if (config.checks !== undefined) for (const problem of checkProjectChecks(config.checks)) problems.push(`build config ${problem}`);
   if (config.manualChunks !== undefined) {
     if (!isObject(config.manualChunks) || !Object.values(config.manualChunks).every((files) => Array.isArray(files) && files.every(isText))) add('"manualChunks"', 'must map a chunk name to a list of module paths', "Write manualChunks: { vendor: ['lib/a.js', 'lib/b.js'] }");
+    else for (const name of Object.keys(config.manualChunks)) if (!isPlainName(name)) add(`manualChunks key "${name}"`, 'is not a chunk name', "Write a name of letters, digits, '-' and '_', such as vendor");
   }
   if (config.minSharedChunkBytes !== undefined && (!Number.isInteger(config.minSharedChunkBytes) || config.minSharedChunkBytes < 0)) {
     add('"minSharedChunkBytes"', 'must be a whole number of bytes, 0 or more', 'Write minSharedChunkBytes: 4096 (the default), or 0 to keep every shared chunk as it is');

@@ -379,8 +379,8 @@ test('replaying is true during replay() so plugins stay quiet, and json argument
 
 test('grammar export is the single source of truth: frozen, includes the new tags and events', () => {
   assert.ok(Object.isFrozen(grammar));
-  for (const tag of ['img', 'table', 'tr', 'td', 'pre', 'dialog', 'details']) assert.ok(grammar.tags.includes(tag), tag);
-  assert.deepEqual(grammar.events, ['click', 'dblclick', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerover', 'pointerout', 'input', 'change', 'keydown', 'keyup', 'focusin', 'focusout', 'submit']);
+  for (const tag of ['img', 'table', 'tr', 'td', 'pre', 'dialog', 'details', 'h6', 'optgroup', 'canvas', 'video', 'iframe']) assert.ok(grammar.tags.includes(tag), tag);
+  assert.deepEqual(grammar.events, ['click', 'dblclick', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerover', 'pointerout', 'input', 'change', 'keydown', 'keyup', 'focusin', 'focusout', 'submit', 'toggle', 'close', 'cancel']);
   assert.deepEqual(grammar.keyModifiers, ['Control', 'Alt', 'Shift', 'Meta']);
   assert.ok(grammar.bindingKeys.includes('join') && grammar.argumentTypes.includes('json'));
   assert.deepEqual(grammar.nodeKeys.when, ['when', 'children', 'otherwise']);

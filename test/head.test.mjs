@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { definePage } from '../src/pages.js';
-import { applyHead, resolveHead as resolveLight, withHead } from '../src/head.js';
+import { resolveHead as resolveLight, withHead } from '../src/head.js';
+import { applyHead } from '../src/head-apply.js';
 import { readHead } from '../src/head-reader.js';
 import { describeDocument } from '../src/head-document.js';
 import { injectHead, renderDocument } from '../server/document.mjs';

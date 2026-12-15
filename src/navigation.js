@@ -51,10 +51,10 @@ import { browserEnvironment } from './hydrate.js';
 import { readModuleScript, readStateScript, readStylesheets } from './document-markup-reader.js';
 import { isUnsafeUrl, markPagePlugin } from './spec-core.js';
 import { currentPage, findEntry } from './pages.js';
-import { applyHead } from './head.js';
+import { applyHead } from './head-apply.js';
 import { readHead } from './head-reader.js';
 import { withBase, withoutBase } from './base-path.js';
-import { fail } from './messages.js';
+import { checkNavigationExtension } from './shell-checks.js';
 
 // What a soft navigation needs from a document's text (written by server/document.mjs and build/write-site.mjs, with the writers of
 // src/document-markup.js and read by src/document-markup-reader.js): the state the page starts from ({} when the document was not
@@ -67,8 +67,8 @@ export const readDocument = (text) => ({ state: readStateScript(text), entryUrl:
 // A redirect is followed when the place it leads to is on this site (`origin` and `basePath` say which one that is) and answers a plain
 // page itself, as a page load would end there; a redirect to another site, or one that cannot be told (no `origin`, as in a host that
 // does not say), is the reason "the answer is a redirect". The one definition of "a plain page", used by the navigation and by withPrefetch.
-export const fetchPlainDocument = async (fetchFunction, key, { origin = null, basePath = '' } = {}) => {
-  const response = await fetchFunction(key, { headers: { accept: 'text/html' } });
+export const fetchPlainDocument = async (fetchFunction, key, { origin = null, basePath = '', signal = null } = {}) => {
+  const response = await fetchFunction(key, { headers: { accept: 'text/html' }, ...(signal && { signal }) });
   let answeredKey = key;
   if (response.redirected) {
     answeredKey = origin && response.url ? sitePathOfUrl(response.url, origin, basePath) : null;
@@ -93,9 +93,6 @@ const sitePathOfUrl = (href, origin, basePath) => {
   const sitePath = withoutBase(basePath, url.pathname);
   return sitePath === null ? null : `${sitePath}${url.search}`;
 };
-
-// What a plugin may add to the navigation (api.extendNavigation): where a document comes from, and how the swap is run.
-const EXTENSION_KEYS = ['document', 'swap'];
 
 // Replaces the page that runs with the one `entry` defines, from the state its HTML carried. `currentPage()` (src/pages.js) is the record
 // of what runs in this document; it is kept current here.
@@ -137,15 +134,17 @@ export const navigation = ({ win, fetchFunction, importModule = (url) => import(
   let shownStylesheets = new Set(linkElements().map((element) => element.getAttribute('href'))); // what the page that is showing brought
   let shownUrl = `${win.location.pathname}${win.location.search}`;
   let latest = 0; // a newer navigation makes an older one that is still waiting stop
+  let pendingFetch = null; // the AbortController of the document being fetched: a navigation that stops waiting stops its download too
+  const stopWaiting = () => {
+    latest++;
+    pendingFetch?.abort();
+    pendingFetch = null;
+  };
   const documentSources = []; // from withPrefetch and the like: (key) => text | null, asked before the document is fetched
   const swapRunners = []; // from withViewTransition and the like: (update) => promise, which must call update
+  // What a plugin may add to the navigation: where a document comes from (`document`), and how the swap is run (`swap`).
   api.extendNavigation = (extension) => {
-    for (const key of Object.keys(extension ?? {})) {
-      if (!EXTENSION_KEYS.includes(key)) fail('extendNavigation', `unknown key "${key}"`, `Allowed keys: ${EXTENSION_KEYS.join(', ')}`);
-    }
-    for (const key of EXTENSION_KEYS) {
-      if (extension[key] !== undefined && typeof extension[key] !== 'function') fail('extendNavigation', `${key} is ${typeof extension[key]}, not a function`, `Give ${key} a function, or leave it out`);
-    }
+    checkNavigationExtension(extension);
     if (extension.document) documentSources.push(extension.document);
     if (extension.swap) swapRunners.push(extension.swap);
   };
@@ -176,15 +175,18 @@ export const navigation = ({ win, fetchFunction, importModule = (url) => import(
   };
   restoreSaved();
 
-  const hardLoad = (href, reason) => {
+  // `replace`: the entry for the address was pushed already (the swap failed after it), so the load takes that entry instead of adding one.
+  const hardLoad = (href, reason, { replace = false } = {}) => {
     if (isUnsafeUrl('href', href)) return console.error(`soft navigation to ${href}: an unsafe URL is not loaded. Use an http(s) or relative URL`);
     console.warn(`soft navigation to ${href}: ${reason}. Loading it as a normal page`);
-    win.location.assign(href);
+    if (replace && typeof win.location.replace === 'function') win.location.replace(href);
+    else win.location.assign(href);
   };
 
   const navigate = async (href, { push = true } = {}) => {
     if (api.destroyed) return; // a destroyed shell shows nothing and loads nothing
-    const number = ++latest;
+    stopWaiting();
+    const number = latest;
     let url;
     try {
       url = new URL(withBase(basePath, href), win.location.href); // the address on the wire
@@ -196,6 +198,7 @@ export const navigation = ({ win, fetchFunction, importModule = (url) => import(
     if (url.origin !== win.location.origin) return hardLoad(href, 'it is another origin'); // only this site's pages can be shown in place
     let sitePath = withoutBase(basePath, url.pathname);
     if (sitePath === null) return hardLoad(wireHref, `it is outside the base path ${basePath}`);
+    let pushed = false; // the new entry is in the history: a failure from here on loads the page into that entry
     try {
       const key = `${sitePath}${url.search}`;
       let text = null;
@@ -208,8 +211,11 @@ export const navigation = ({ win, fetchFunction, importModule = (url) => import(
         if (typeof text === 'string') break;
       }
       if (typeof text !== 'string') {
-        const answer = await fetchPlainDocument(fetchFunction, key, { origin: win.location.origin, basePath });
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        pendingFetch = controller;
+        const answer = await fetchPlainDocument(fetchFunction, key, { origin: win.location.origin, basePath, signal: controller?.signal });
         if (number !== latest) return;
+        pendingFetch = null;
         if (answer.reason) return hardLoad(wireHref, answer.reason);
         [text, answeredKey] = [answer.text, answer.key];
       }
@@ -224,30 +230,35 @@ export const navigation = ({ win, fetchFunction, importModule = (url) => import(
       const { state, entryUrl, stylesheets } = readDocument(text);
       if (number !== latest) return;
       if (!entryUrl) return hardLoad(wireHref, 'the document names no page script');
-      const entryPath = new URL(entryUrl, win.location.href).href;
+      const entryUrlParsed = new URL(entryUrl, win.location.href);
+      // The page's script is this site's own: a document that names a script of another origin is loaded the normal way, where the
+      // browser applies the page's own rules (its Content-Security-Policy) to it.
+      if (entryUrlParsed.origin !== win.location.origin) return hardLoad(wireHref, 'the document names a page script of another origin');
+      const entryPath = entryUrlParsed.href;
       const added = stylesheets.filter((sheet) => !shownStylesheets.has(sheet));
       // Counted as shown before they load: if a newer navigation takes over while they load, the next one still removes them when its page does not use them.
       for (const sheet of added) shownStylesheets.add(sheet);
-      await Promise.all(added.map(loadStylesheet));
-      await importModule(entryPath);
+      // Both at once: the page's script does not wait for its stylesheets to arrive, and the swap waits for both.
+      await Promise.all([...added.map(loadStylesheet), importModule(entryPath)]);
       if (number !== latest) return;
       const entry = findEntry(entryPath);
       if (!entry) return hardLoad(wireHref, 'the page script registered no page');
       if (entry.shellName !== shellName) return hardLoad(wireHref, `that page has ${entry.shellName ? `the shell "${entry.shellName}"` : 'no shell'}, and this one has "${shellName}"`);
-      if (push) {
-        rememberPosition();
-        win.history.replaceState?.({ ...historyState(win), [SCROLL_KEY]: scrollPosition() }, '');
-        win.history.pushState({ [ENTRY_KEY]: newEntryKey() }, '', wireHref);
-      }
-      // An entry made before this plugin ran (or by the site) gets its key now, so leaving it remembers its position.
-      if (!historyState(win)[ENTRY_KEY]) win.history.replaceState?.({ ...historyState(win), [ENTRY_KEY]: newEntryKey() }, '');
-      const arrivedKey = historyState(win)[ENTRY_KEY] ?? null;
       // The visible part of the swap, as one update. A plugin may run it its own way (withViewTransition animates it); it must call
       // `update`, and an update that throws reaches the catch below and the page load that follows, because that is what a failed
       // swap means. The update may run later than this point (an animation first captures the old page), so it makes sure it is
-      // still the newest navigation's.
+      // still the newest navigation's, and only then changes the address: a navigation that a newer one replaced leaves no entry behind.
       const update = () => {
         if (number !== latest) return; // a newer navigation took over while this one waited to be shown: its page is the one to swap in
+        if (push) {
+          rememberPosition();
+          win.history.replaceState?.({ ...historyState(win), [SCROLL_KEY]: scrollPosition() }, '');
+          win.history.pushState({ [ENTRY_KEY]: newEntryKey() }, '', wireHref);
+          pushed = true;
+        }
+        // An entry made before this plugin ran (or by the site) gets its key now, so leaving it remembers its position.
+        if (!historyState(win)[ENTRY_KEY]) win.history.replaceState?.({ ...historyState(win), [ENTRY_KEY]: newEntryKey() }, '');
+        const arrivedKey = historyState(win)[ENTRY_KEY] ?? null;
         applyHead(document, readHead(text)); // the head of the next page, as a load would give it; a page that follows the state (withHead) refines it
         showPage(entry, state);
         for (const element of linkElements()) if (!stylesheets.includes(element.getAttribute('href')) && shownStylesheets.has(element.getAttribute('href'))) element.remove();
@@ -285,7 +296,7 @@ export const navigation = ({ win, fetchFunction, importModule = (url) => import(
       await run();
     } catch (error) {
       if (number !== latest) return; // an older or abandoned navigation that fails has nothing left to say
-      hardLoad(wireHref, error.message);
+      hardLoad(wireHref, error.message, { replace: pushed });
     }
   };
   api.navigate = navigate;
@@ -307,6 +318,9 @@ export const navigation = ({ win, fetchFunction, importModule = (url) => import(
 
   const onClick = (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    // Between navigations the address is the page that shows, and the page may have changed its query (route.setQuery replaces the
+    // address): read it now, so a link to a place on this page, and the back button after it, know this page.
+    shownUrl = `${win.location.pathname}${win.location.search}`;
     const link = api.softLinkTarget(event.target);
     if (!link) return;
     if (link.here && link.hash) return; // a place on this page: the browser scrolls
@@ -315,20 +329,26 @@ export const navigation = ({ win, fetchFunction, importModule = (url) => import(
   };
   const onPopState = () => {
     const target = `${win.location.pathname}${win.location.search}`;
-    if (target === shownUrl) return;
+    if (target === shownUrl) {
+      // Back to the page that shows (a place on it, or a back and forward faster than the swap): a swap still waiting stops, and the entry
+      // the visitor is on is the one whose position is kept.
+      stopWaiting();
+      shownKey = historyState(win)[ENTRY_KEY] ?? shownKey;
+      return;
+    }
     // The window still shows the page being left (restoration is manual), so its position is read now, before the swap.
     rememberPosition();
     shownKey = null; // until the swap ends, a second back or forward has no entry of its own to remember
     const sitePath = withoutBase(basePath, win.location.pathname);
     if (sitePath === null) return win.location.reload?.(); // an entry outside the base belongs to another site: load it
-    navigate(`${sitePath}${win.location.search}`, { push: false });
+    navigate(`${sitePath}${win.location.search}${win.location.hash}`, { push: false });
   };
   document.addEventListener('click', onClick);
   win.addEventListener('popstate', onPopState);
   win.addEventListener('pagehide', onPageHide);
   win.addEventListener('pageshow', onPageShow);
   api.onDestroy(() => {
-    latest++; // a navigation still waiting for its answer stops there
+    stopWaiting(); // a navigation still waiting for its answer stops there, and so does its download
     document.removeEventListener?.('click', onClick);
     win.removeEventListener?.('popstate', onPopState);
     win.removeEventListener?.('pagehide', onPageHide);

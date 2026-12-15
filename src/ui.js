@@ -36,10 +36,9 @@
 // Reactivity: signals, effects, batched flush
 // ---------------------------------------------------------------------------
 
-import { APP_ELEMENT_ID, DELEGATED_EVENTS, KEY_EVENTS, PAGE_PLUGIN, SVG_NAMESPACE, SVG_SHARED_TAGS, SVG_TAGS, URL_PROPS, isBinding, isPlainObject, toArray, matchesArgumentType, isUnsafeUrl, isSameValue, nextFrame, readEventPath, eventKeyName, splitRowPath } from './spec-core.js';
+import { APP_ELEMENT_ID, CAPTURED_EVENTS, DELEGATED_EVENTS, KEY_EVENTS, SVG_NAMESPACE, URL_PROPS, isBinding, isPlainObject, toArray, matchesArgumentType, isUnsafeUrl, isUrlAttributeName, isSameValue, nextFrame, readEventPath, eventKeyName, splitRowPath } from './spec-core.js';
 import { validate, grammar, findJsonProblems, findShapeProblems } from './validate.js';
-import { didYouMean, fail, failOwnedTwice } from './messages.js';
-import { checkAdopt, checkBasePath, checkPluginProperties, checkPropertyHandler, noteRowsJumped, checkRowChanges, checkRowKey, checkRowState, checkRowStateWrite, checkEachKeys, consumeCheckedListProblem, forgetCheckedListProblems } from './runtime-checks.js';
+import { checkAdopt, checkAppOptions, checkBasePath, checkOwnedOnce, checkPlugin, checkPluginProperties, checkResourcesLoaded, freezeDeep, checkPropertyHandler, noteRowsJumped, checkRowChanges, checkRowKey, checkRowState, checkRowStateWrite, checkEachKeys, consumeCheckedListProblem, forgetCheckedListProblems } from './runtime-checks.js';
 import { codedError } from './errors.js';
 import { ROW_STATE_KEY, flattenNamespaces, mergeInitialState, mergeStateValues, nestByNamespace, splitStatePath } from './namespaces.js';
 import { BASE_PATH_ATTRIBUTES, withBaseInAttribute } from './base-path.js';
@@ -57,6 +56,14 @@ let effectRuns = 0; // every run of every effect (a binding, a derived value, a 
 // items lost their reference, which the DOM writes alone do not show (they skip a value that is the same).
 export const countEffectRuns = () => effectRuns;
 const pendingEffects = new Set();
+// The derived values among pendingEffects, kept apart so a flush finds them without going through every pending binding of the page.
+const pendingDerived = new Set();
+const queueEffect = (runEffect) => {
+  pendingEffects.add(runEffect);
+  if (runEffect.derivedName !== null) pendingDerived.add(runEffect);
+};
+// Takes an effect off the queue; true when it was on it.
+const unqueueEffect = (runEffect) => (pendingDerived.delete(runEffect), pendingEffects.delete(runEffect));
 let flushScheduled = false;
 
 const scheduleFlush = () => {
@@ -86,7 +93,7 @@ const refreshDerived = (owner, wanted = null) => {
     if (++rounds > MAX_DERIVED_ROUNDS) throw loopError([...owner.pending].map((pendingEffect) => pendingEffect.derivedName));
     for (const next of [...owner.pending]) {
       owner.pending.delete(next);
-      if (!pendingEffects.delete(next) || next.disposed) continue;
+      if (!unqueueEffect(next) || next.disposed) continue;
       try {
         next();
       } catch (error) {
@@ -95,7 +102,7 @@ const refreshDerived = (owner, wanted = null) => {
     }
   }
   for (const { failedEffect } of failed) {
-    pendingEffects.add(failedEffect);
+    queueEffect(failedEffect);
     owner.pending.add(failedEffect);
   }
   if (failed.length) scheduleFlush();
@@ -120,19 +127,47 @@ const flushEffects = () => {
   // sees both after the same write and runs once.
   const trail = []; // the last derived values that ran, to name the loop if there is one
   for (let rounds = 0; ; rounds++) {
-    const derived = [...pendingEffects].filter((runEffect) => runEffect.derivedName !== null);
+    const derived = [...pendingDerived];
     if (!derived.length) break;
     if (rounds >= MAX_DERIVED_ROUNDS) {
-      for (const runEffect of derived) (pendingEffects.delete(runEffect), runEffect.owner?.pending.delete(runEffect));
+      for (const runEffect of derived) (unqueueEffect(runEffect), runEffect.owner?.pending.delete(runEffect));
       (derived[0].report ?? ((reported) => console.error(reported.message)))(loopError(trail));
       break;
     }
-    for (const runEffect of derived) pendingEffects.delete(runEffect);
-    derived.forEach((runEffect) => (trail.push(runEffect.derivedName), trail.length > 8 && trail.shift(), run(runEffect)));
+    // One that a read already brought up to date (refreshPending) is no longer pending, and is not run a second time.
+    for (const runEffect of derived) {
+      if (!unqueueEffect(runEffect)) continue;
+      trail.push(runEffect.derivedName);
+      if (trail.length > 8) trail.shift();
+      run(runEffect);
+    }
   }
   const effects = [...pendingEffects];
   pendingEffects.clear();
   effects.forEach(run);
+};
+
+// The positions (indexes into `previous`) of a longest run whose values rise: `previous` holds, for each row of a list in its new order,
+// where it was before (-1 for a new row). Those rows are already in order and stay; the others move. O(n log n).
+const rowsInOrder = (previous) => {
+  const tails = []; // tails[length - 1] = the index that ends the best run of that length found so far
+  const before = new Array(previous.length);
+  for (let index = 0; index < previous.length; index++) {
+    const value = previous[index];
+    if (value < 0) continue;
+    let low = 0;
+    let high = tails.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (previous[tails[middle]] < value) low = middle + 1;
+      else high = middle;
+    }
+    before[index] = low > 0 ? tails[low - 1] : -1;
+    tails[low] = index;
+  }
+  const kept = new Set();
+  for (let index = tails.length ? tails[tails.length - 1] : -1; index >= 0; index = before[index]) kept.add(index);
+  return kept;
 };
 
 export const signal = (initialValue) => {
@@ -151,7 +186,7 @@ export const signal = (initialValue) => {
       if (nextValue === value) return;
       value = nextValue;
       for (const subscriber of subscribers) {
-        pendingEffects.add(subscriber);
+        queueEffect(subscriber);
         subscriber.owner?.pending.add(subscriber);
       }
       scheduleFlush();
@@ -210,19 +245,9 @@ export const settle = async () => {
   } while (flushScheduled || pendingEffects.size);
 };
 
-const freezeDeep = (value) => {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const key in value) freezeDeep(value[key]);
-  }
-  return value;
-};
-
 // ---------------------------------------------------------------------------
 // Application: state, rendering, events, agent API
 // ---------------------------------------------------------------------------
-
-const APP_OPTIONS = ['namespaces', 'initialState', 'spec', 'root', 'plugins', 'dev', 'debug', 'basePath', 'specChecked', 'adopt'];
 
 // Everything an app creates while it is being made (derived values, bindings, the effects of plugins) is collected, so that
 // `destroy()` can stop all of it. A page that replaces another one (src/navigation.js) needs the old app gone, not just hidden.
@@ -240,13 +265,8 @@ export const app = (options) => {
 };
 
 const createApp = (options, disposers) => {
-  // A typo must not silently become an app with no state.
-  for (const key of Object.keys(options ?? {})) {
-    if (!APP_OPTIONS.includes(key)) fail('app', `unknown option "${key}"`, `${didYouMean(key, APP_OPTIONS)}Allowed options: ${APP_OPTIONS.join(', ')}`);
-  }
+  checkAppOptions(options); // a typo must not silently become an app with no state
   const { namespaces = {}, initialState = {}, spec, root, plugins = [], dev, debug = false, basePath = '', specChecked = false, adopt = false } = options;
-  if (typeof dev !== 'boolean') fail('app', `dev is ${JSON.stringify(dev) ?? 'missing'}`, 'Pass dev: true while developing (state is frozen and mistakes are reported) and dev: false in production. There is no default, so the mode is always written down');
-  if (debug !== undefined && typeof debug !== 'boolean') fail('app', `debug is ${JSON.stringify(debug)}`, 'Write debug: true to make the browser console show what the app does, or leave it out');
   checkAdopt(adopt);
   checkBasePath(basePath);
   // Server rendering passes a root from a server document; browsers and the test shim use the global one.
@@ -346,11 +366,18 @@ let destroying = false; // the leave handlers are running: a destroy() they call
   // the derived value's name.
   const computing = [];
   const derivedOwner = { pending: new Set() }; // identifies this app's derived effects, and queues the ones that are pending
+  // name -> { runEffect, upstream }: the effect of each derived value and the derived values it read in its last computation, so a
+  // read can bring them up to date first (refreshPending).
+  const derivedRecords = Object.create(null);
   const initializeDerived = (name) => {
     signals[name] = signal();
     const { namespace, compute } = derive[name];
     const get = (key) => trackedGet(resolveKey(namespace, key, 'get'), namespace);
+    const record = { runEffect: null, upstream: new Set() };
+    derivedRecords[name] = record;
     effect(() => {
+      record.runEffect = activeEffect;
+      record.upstream.clear();
       // Also on a recomputation, not only at mount: a cycle through a branch that was not taken before is found when it is taken.
       computing.push(name);
       try {
@@ -368,14 +395,20 @@ let destroying = false; // the leave handlers are running: a destroy() they call
     }, { owner: derivedOwner, derivedName: name });
   };
   // A derived value that is waiting to be recomputed is recomputed before it is read, so a value computed from it never sees the old one.
-  const refreshPending = (name) => {
-    for (const pendingEffect of derivedOwner.pending) {
-      if (pendingEffect.derivedName !== name) continue;
-      derivedOwner.pending.delete(pendingEffect);
-      pendingEffects.delete(pendingEffect);
-      if (!pendingEffect.disposed) pendingEffect();
-      return;
-    }
+  // The derived values it read are brought up to date first: in a diamond (c reads b and x, b reads a, a reads x) a write to x queues a
+  // and c, and c must not read b before a has run and queued b. Only while something of this app is pending: otherwise all is current.
+  // Each name is visited once per read: two values whose last computations read each other (a loop not yet found) would recurse forever.
+  const refreshPending = (name, visited = null) => {
+    if (!derivedOwner.pending.size || visited?.has(name)) return;
+    visited ??= new Set();
+    visited.add(name);
+    const record = derivedRecords[name];
+    if (!record?.runEffect) return;
+    for (const upstreamName of record.upstream) if (!computing.includes(upstreamName)) refreshPending(upstreamName, visited);
+    if (!derivedOwner.pending.has(record.runEffect)) return;
+    derivedOwner.pending.delete(record.runEffect);
+    unqueueEffect(record.runEffect);
+    if (!record.runEffect.disposed) record.runEffect();
   };
   const trackedGet = (key, fromNamespace = null) => {
     if (typeof key !== 'string') throw unknownKeyError('get', String(key), fromNamespace);
@@ -386,6 +419,7 @@ let destroying = false; // the leave handlers are running: a destroy() they call
     } else if (key in derive) {
       refreshPending(key);
     }
+    if (key in derive && computing.length) derivedRecords[computing.at(-1)]?.upstream.add(key);
     return signals[key].get();
   };
   for (const name in derive) if (!(name in signals)) initializeDerived(name);
@@ -443,7 +477,9 @@ let destroying = false; // the leave handlers are running: a destroy() they call
       // All fields of one row: the defaults, with what the row changed laid over them.
       getRow: (id) => {
         checkRowState('getRow', action.namespace, rowDefaults);
-        return { ...rowDefaults, ...storedRows()[rowKeyOf(id, 'getRow')] };
+        const rows = storedRows();
+        const rowKey = rowKeyOf(id, 'getRow');
+        return { ...rowDefaults, ...(Object.hasOwn(rows, rowKey) ? rows[rowKey] : undefined) };
       },
       // Changes some fields of one row. A row whose fields all equal the defaults is dropped, so the state stays the shortest it can be.
       setRow: (id, changes) => {
@@ -451,9 +487,10 @@ let destroying = false; // the leave handlers are running: a destroy() they call
         const rowKey = rowKeyOf(id, 'setRow');
         checkRowChanges(id, changes, action.namespace, rowDefaults);
         const rows = storedRows();
-        const merged = { ...rowDefaults, ...rows[rowKey], ...changes };
+        const merged = { ...rowDefaults, ...(Object.hasOwn(rows, rowKey) ? rows[rowKey] : undefined), ...changes };
         const differing = Object.fromEntries(Object.entries(merged).filter(([field, value]) => !isSameValue(rowDefaults[field], value, 4)));
-        const { [rowKey]: previous, ...others } = rows;
+        const { [rowKey]: stored, ...others } = rows;
+        const previous = Object.hasOwn(rows, rowKey) ? stored : undefined;
         const next = Object.keys(differing).length ? { ...rows, [rowKey]: isSameValue(previous, differing, 4) ? previous : differing } : others;
         if (isSameValue(rows, next, 2)) return;
         writeKey(ROW_STATE_KEY, rowsKey, next, 'store.setRow');
@@ -463,7 +500,7 @@ let destroying = false; // the leave handlers are running: a destroy() they call
         checkRowState('clearRow', action.namespace, rowDefaults);
         const rowKey = rowKeyOf(id, 'clearRow');
         const rows = storedRows();
-        if (!(rowKey in rows)) return;
+        if (!Object.hasOwn(rows, rowKey)) return;
         const { [rowKey]: removed, ...others } = rows;
         writeKey(ROW_STATE_KEY, rowsKey, others, 'store.clearRow');
       },
@@ -663,6 +700,7 @@ let destroying = false; // the leave handlers are running: a destroy() they call
   const removeNode = (node) => {
     if (node.getAttribute?.('data-transition') === 'leave') return; // already on its way out: a second removal would schedule a second detach
     const detach = () => {
+      if (destroyed) return; // a row that was leaving when the app was destroyed went with the root's other children, and its observers with it
       node.remove(); // first: an observer that throws must not leave the node in the page
       elementObservers.forEach((observer) => observer.removed(node));
     };
@@ -678,6 +716,13 @@ let destroying = false; // the leave handlers are running: a destroy() they call
   const isInsideRoot = (element) => {
     for (let ancestor = element; ancestor; ancestor = ancestor.parentNode) if (ancestor === root) return true;
     return false;
+  };
+
+  // The options of a select that come from an `each` or a `when` may arrive after its value was written (a list a resource loads): the
+  // browser then shows no option or the first one, and does not look again when the right one arrives. So the value is written again.
+  const keepSelectValue = (parent) => {
+    const select = parent?.localName === 'optgroup' ? parent.parentNode : parent; // options in a group are the select's too
+    if (select?.localName === 'select' && '__boundValue' in select && select.value !== select.__boundValue) select.value = select.__boundValue;
   };
 
   const setProperty = (element, name, value) => {
@@ -701,9 +746,11 @@ let destroying = false; // the leave handlers are running: a destroy() they call
       // An option's value lives in its attribute: the property of an empty option reads "" before its text arrives, and would be skipped.
       const current = name === 'value' && element.localName === 'option' ? element.getAttribute('value') : element[name];
       if (current !== next) element[name] = next;
+      // A select can only show a value one of its options has: it is kept, and written again when its options change (keepSelectValue).
+      if (name === 'value' && element.localName === 'select') element.__boundValue = next;
       return;
     }
-    if (URL_PROPS.includes(name) && isUnsafeUrl(name, value)) {
+    if ((URL_PROPS.includes(name) && isUnsafeUrl(name, value, element.localName)) || (name === 'attributeName' && isUrlAttributeName(value))) {
       reportError('AUI0301', { prop: name });
       element.removeAttribute(name);
       return;
@@ -775,8 +822,9 @@ let destroying = false; // the leave handlers are running: a destroy() they call
     const classNames = node.classes ? Object.keys(node.classes) : null;
     const classPlans = classNames && classNames.map((className) => planBinding(node.classes[className]));
     const planBaseClass = classPlans && 'class' in props ? planProp('class') : null;
-    // Drawn in the SVG namespace, or the browser makes an HTML element it does not draw. `a` is both: it is the SVG one inside an svg.
-    const isSvg = SVG_TAGS.includes(node.tag) || (inSvg && SVG_SHARED_TAGS.includes(node.tag));
+    // Drawn in the SVG namespace, or the browser makes an HTML element it does not draw. The validator holds an svg to SVG tags (`a` among
+    // them, the SVG one there) and puts no SVG tag outside one, so the svg and everything inside it, up to a foreignObject, is SVG.
+    const isSvg = node.tag === 'svg' || inSvg;
     const childStamps = toArray(node.children).map((child, index) => compileNode(child, `${path}.${index}`, isSvg && node.tag !== 'foreignObject'));
 
     // What the server wrote inside these elements is not the spec's to take: the slot of a shell holds the page's markup (the page's own
@@ -869,6 +917,7 @@ let destroying = false; // the leave handlers are running: a destroy() they call
         const parent = endMarker.parentNode;
         for (const branchNode of branchNodes) parent.insertBefore(branchNode, endMarker);
         branchNodes.forEach(markEntering);
+        keepSelectValue(parent);
       });
       if (adopting) endMarker = adopting.comment();
       return fragment;
@@ -905,9 +954,10 @@ let destroying = false; // the leave handlers are running: a destroy() they call
           const key = keyOf(item);
           if (key === undefined || key === null || typeof key === 'object') reportListProblem('AUI0302', { key: node.key, path });
           // A second item with a key already seen would own a row that the first one has; it is left out, so no row is orphaned.
-          else if (seenKeys.has(key)) reportListProblem('AUI0303', { value: key, path, key: node.key, source, first: seenKeys.get(key), second: position });
+          // Compared as text, as the page (data-key) and rowState write a key: 1 and "1" are the same row there, so they are here.
+          else if (seenKeys.has(String(key))) reportListProblem('AUI0303', { value: key, path, key: node.key, source, first: seenKeys.get(String(key)), second: position });
           else {
-            seenKeys.set(key, position);
+            seenKeys.set(String(key), position);
             items.push(item);
             itemKeys.push(key);
           }
@@ -951,21 +1001,25 @@ let destroying = false; // the leave handlers are running: a destroy() they call
         }
 
         const afterReorder = reorderHandlers.size && rowsByKey.size ? [...reorderHandlers].map((handler) => handler([...rowsByKey].filter(([key]) => nextRowsByKey.has(key)).map(([, row]) => row.element))) : null;
-        // Place rows in order, moving only the ones that are out of place (walking backwards).
+        // Place rows in order with the fewest moves: the rows that were there before and keep their order relative to each other (the
+        // longest such run) stay where they are, and every other row is put before its next neighbour (walking backwards). Moving the
+        // last row to the top moves one row, not all the others: a moved element loses its focus, its scroll and a playing media.
+        const previousPositions = new Map();
+        let previousPosition = 0;
+        for (const key of rowsByKey.keys()) if (nextRowsByKey.has(key)) previousPositions.set(key, previousPosition++);
+        const staying = rowsInOrder(itemKeys.map((key) => previousPositions.get(key) ?? -1));
         let followingNode = endMarker;
         let movedWithTransition = false;
         for (let index = items.length - 1; index >= 0; index--) {
           const rowElement = nextRowsByKey.get(itemKeys[index]).element;
-          // A row that is leaving (transition) stays in the page for a while; it does not count as a neighbour.
-          let neighbour = rowElement.nextSibling;
-          while (neighbour && neighbour !== followingNode && neighbour.getAttribute?.('data-transition') === 'leave') neighbour = neighbour.nextSibling;
-          if (neighbour !== followingNode) {
+          if (!staying.has(index)) {
             if (rowElement.__transitionMs && rowsByKey.has(itemKeys[index])) movedWithTransition = true;
             parent.insertBefore(rowElement, followingNode);
           }
           followingNode = rowElement;
         }
         afterReorder?.forEach((after) => after?.());
+        keepSelectValue(parent);
         if (movesWarned && movedWithTransition && !reorderHandlers.size) noteRowsJumped(path, movesWarned);
         enteringRows.forEach(markEntering);
         rowsByKey = nextRowsByKey;
@@ -990,7 +1044,8 @@ let destroying = false; // the leave handlers are running: a destroy() they call
     // An event from inside another app that mounted in this one (the page inside a shell) belongs to that app, which has handled it.
     if (chain.some((element) => element.__app || element.getAttribute('data-transition') === 'leave')) return;
     const chord = KEY_EVENTS.includes(event.type) ? eventKeyName(event) : null;
-    for (const element of chain) {
+    // An event that does not bubble (toggle, close, cancel) belongs to its own element: an outer details does not hear an inner one open.
+    for (const element of CAPTURED_EVENTS.includes(event.type) ? chain.slice(0, 1) : chain) {
       const handlers = element.__handlers;
       const handler = handlers && ((chord && handlers[`${event.type}.${chord}`]) || handlers[event.type]);
       if (!handler) continue;
@@ -1028,7 +1083,7 @@ let destroying = false; // the leave handlers are running: a destroy() they call
     }
   };
 
-  for (const eventType of DELEGATED_EVENTS) root.addEventListener(eventType, handleEvent);
+  for (const eventType of DELEGATED_EVENTS) root.addEventListener(eventType, handleEvent, CAPTURED_EVENTS.includes(eventType));
   root.__app = true; // marks the root of an app, so an app that contains this one leaves its events and its outline alone
   // Server-rendered markup in the root is replaced, not adopted (see server/render-page.js). Focus and anything the
   // user typed before this script ran are carried over by data-id; a carried value lasts until an action writes the
@@ -1194,7 +1249,7 @@ let destroying = false; // the leave handlers are running: a destroy() they call
     watch: (keys, callback, { owns } = {}) => {
       if (owns) {
         for (const key of owns.keys) {
-          if (key in stateOwners) failOwnedTwice(owns.where, key, stateOwners[key].where);
+          checkOwnedOnce(owns, key, stateOwners);
           stateOwners[key] = owns;
         }
       }
@@ -1213,8 +1268,14 @@ let destroying = false; // the leave handlers are running: a destroy() they call
           activeEffect = trackingEffect;
         }
       });
-      if (!activeScope) disposers.push(stop); // a watch made after mount, outside the scope of app(), is still stopped by destroy()
-      return stop;
+      if (activeScope) return stop;
+      // A watch made after mount, outside the scope of app(), is still stopped by destroy(); one stopped before that is let go of.
+      disposers.push(stop);
+      return () => {
+        stop();
+        const index = disposers.indexOf(stop);
+        if (index >= 0) disposers.splice(index, 1);
+      };
     },
     // The interactive surface as JSON: what an agent can find, read, and trigger.
     tree: () =>
@@ -1233,7 +1294,7 @@ let destroying = false; // the leave handlers are running: a destroy() they call
       destroyed = true;
       for (const cleanup of cleanups.splice(0).reverse()) cleanup();
       disposers.forEach((dispose) => dispose());
-      for (const eventType of DELEGATED_EVENTS) root.removeEventListener(eventType, handleEvent);
+      for (const eventType of DELEGATED_EVENTS) root.removeEventListener(eventType, handleEvent, CAPTURED_EVENTS.includes(eventType));
       delete root.__app;
       root.replaceChildren();
       if (typeof window !== 'undefined' && window.__ui === api) delete window.__ui;
@@ -1279,6 +1340,7 @@ let destroying = false; // the leave handlers are running: a destroy() they call
       return replaying;
     },
     replay: async (actionLog = log.slice()) => {
+      if (destroyed) return snapshotState(); // a destroyed app replays nothing: its page is gone and its plugins have let go
       const resetValues = JSON.parse(initialStateJson);
       replaying = true;
       try {
@@ -1302,20 +1364,10 @@ let destroying = false; // the leave handlers are running: a destroy() they call
   // An app that cannot finish starting leaves nothing running: its effects, listeners and the plugins that did start are stopped.
   try {
     plugins.forEach((plugin, index) => {
-      if (typeof plugin !== 'function') fail('app', `plugins[${index}] is ${typeof plugin}, not a function`, 'A plugin is (api) => void; a page lists a factory such as withResources in page.js plugins');
-      // A page factory in app() would return its plugin and install nothing (the prop or the resources it handles stay unhandled),
-      // so the package's factories say so. A plugin's own return value is not inspected: `(api) => api.watch(...)` ends with an
-      // unsubscribe function and is a correct plugin.
-      if (plugin[PAGE_PLUGIN]) {
-        fail('app', `plugins[${index}]${plugin.name ? ` ("${plugin.name}")` : ''} is a page plugin factory`, 'A factory (environment) => plugin belongs in page.js plugins; app() takes the plugin itself: follow, moves, resources(fetchFunction), navigation({ ... })');
-      }
+      checkPlugin(plugin, index);
       plugin(api);
     });
-    for (const [namespace, definition] of Object.entries(namespaces)) {
-      if (definition.resources?.length && !claimedFeatures.has('resources')) {
-        fail(`namespace "${namespace}"`, 'declares resources, but no plugin loads them', 'Add the resources plugin to plugins (resources(fetchFunction), imported from @ehtb/agent-ui/resources); in a page write `plugins: [withResources]`');
-      }
-    }
+    checkResourcesLoaded(namespaces, claimedFeatures);
     checkPluginProperties(pluginPropertiesUsed, claimedFeatures);
     // Development: a list in a branch that is not shown yet is checked now too, so a duplicate key in its data is found before the branch opens.
     if (dev) checkEachKeys(spec, (key) => (key in derive && refreshDerived(derivedOwner, key), signals[key]?.peek()), mountedEachPaths, checkedListProblems, reportError);

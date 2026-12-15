@@ -380,6 +380,9 @@
             "h1",
             "h2",
             "h3",
+            "h4",
+            "h5",
+            "h6",
             "ul",
             "ol",
             "li",
@@ -395,6 +398,7 @@
             "form",
             "select",
             "option",
+            "optgroup",
             "textarea",
             "strong",
             "em",
@@ -407,6 +411,12 @@
             "hr",
             "br",
             "img",
+            "picture",
+            "source",
+            "canvas",
+            "video",
+            "audio",
+            "iframe",
             "table",
             "thead",
             "tbody",
@@ -519,7 +529,7 @@
         "on": {
           "type": "object",
           "patternProperties": {
-            "^(?:(keydown|keyup)\\.[^.]+|(?!(?:keydown|keyup)\\.)(click|dblclick|pointerdown|pointermove|pointerup|pointercancel|pointerover|pointerout|input|change|keydown|keyup|focusin|focusout|submit))$": {
+            "^(?:(keydown|keyup)\\.[^.]+|(?!(?:keydown|keyup)\\.)(click|dblclick|pointerdown|pointermove|pointerup|pointercancel|pointerover|pointerout|input|change|keydown|keyup|focusin|focusout|submit|toggle|close|cancel))$": {
               "$ref": "#/$defs/handlers"
             }
           },

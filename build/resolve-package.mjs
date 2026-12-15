@@ -66,6 +66,10 @@ export const resolvePackageImport = (specifier, importerPath, fromDirectory) => 
     throw new BuildError(`${importerPath}: "${specifier}" is a Node.js built-in and cannot be bundled for the browser. Move that code to a server-only module that no browser entry imports`);
   }
   const { packageName, subpath } = splitSpecifier(specifier);
+  // A package name is one segment, or a scope and a segment: "." and ".." would name a folder above node_modules/<name>.
+  if (packageName.split('/').some((segment) => segment === '' || segment === '.' || segment === '..' || segment === '@')) {
+    throw new BuildError(`${importerPath}: "${specifier}" is not a package name. Import a package by its name ("name" or "@scope/name"), or a file by a relative path`);
+  }
   const directory = findPackageDirectory(packageName, fromDirectory);
   if (!directory) {
     throw new BuildError(`${importerPath}: cannot find package "${packageName}" (looked in node_modules directories above ${fromDirectory}). Install it with your package manager, or import a relative file`);
@@ -81,8 +85,10 @@ export const resolvePackageImport = (specifier, importerPath, fromDirectory) => 
     target = subpath === '.' ? (manifest.module ?? manifest.main ?? 'index.js') : subpath;
   }
   const file = resolve(directory, target);
-  if (!file.startsWith(directory + sep) || !existsSync(file)) {
+  // Inside as written and inside once its links are followed: a link in the package must not bring a file from elsewhere into the bundle.
+  const realFile = existsSync(file) ? realpathSync(file) : null;
+  if (!file.startsWith(directory + sep) || !realFile?.startsWith(directory + sep)) {
     throw new BuildError(`${importerPath}: package "${packageName}" maps "${subpath}" to "${target}", which does not exist inside the package. Report it to the package, or import a file it does export`);
   }
-  return realpathSync(file);
+  return realFile;
 };

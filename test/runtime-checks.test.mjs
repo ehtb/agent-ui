@@ -110,6 +110,128 @@ for (const dev of [true, false]) {
   });
 }
 
+// The checks moved out of the runtime and its plugins (app options, plugins, freezing, resources, shell plugins, page plugins, URL patterns):
+// the real module checks in both modes, and what follows a check works the same with the stub.
+const resourceNamespaces = (resource = {}) => ({
+  box: {
+    state: { query: 'a', data: null, status: 'idle', error: '' },
+    actions: {
+      setQuery: { args: { query: 'string' }, run: (store, { query }) => store.set('query', query) },
+      loading: { args: {}, run: (store) => store.set('status', 'loading') },
+      loaded: { args: { data: 'json' }, run: (store, { data }) => (store.set('data', data), store.set('status', 'done')) },
+      failed: { args: { message: 'string' }, run: (store, { message }) => store.set('error', message) },
+      tamper: { args: {}, run: (store) => store.set('data', 'written by hand') },
+    },
+    resources: [{ watch: ['query'], request: ({ query }) => ({ url: `/items?q=${query}` }), onStart: 'loading', onSuccess: 'loaded', onError: 'failed', owns: ['data', 'status'], ...resource }],
+  },
+});
+
+for (const dev of [true, false]) {
+  test(`dev: ${dev}: app() refuses an unknown option and a plugin that is not a function, and freezes state only in development`, async () => {
+    const { app } = await import('../src/ui.js');
+    const { createRoot } = await import('./support/dom-shim.mjs');
+    assert.throws(() => app({ spec: div(null, 'x'), root: createRoot(), dev, plugin: [] }), /^Error: app: unknown option "plugin"\. Did you mean "plugins"\?/);
+    assert.throws(() => app({ spec: div(null, 'x'), root: createRoot(), dev, plugins: ['follow'] }), /^Error: app: plugins\[0\] is string, not a function/);
+    const ui = app({ namespaces: { box: { state: { items: [{ id: 1 }] }, actions: {} } }, spec: div(null, 'x'), root: createRoot(), dev });
+    assert.equal(Object.isFrozen(ui.state().box.items[0]), dev);
+    ui.destroy();
+  });
+
+  test(`dev: ${dev}: resources refuses a mistake at install, loads a correct resource, and only development refuses a write to an owned key`, async () => {
+    const { resources } = await import('../src/resources.js');
+    const { createFakeFetch, flushAsync } = await import('./support/helpers.mjs');
+    const fetchFunction = createFakeFetch((url) => ({ url }));
+    assert.throws(() => mountSpec({ namespaces: resourceNamespaces({ watsh: [] }), spec: div(null, 'x'), plugins: [resources(fetchFunction)], dev }), /namespace "box" resource #1 \(box\.loading\): unknown key "watsh"\. Did you mean "watch"\?/);
+    await quietly(async () => {
+      const { ui } = mountSpec({ namespaces: resourceNamespaces(), spec: div(null, 'x'), plugins: [resources(fetchFunction)], dev });
+      await flushAsync(ui);
+      assert.deepEqual(ui.state().box.data, { url: '/items?q=a' });
+      const refused = ui.dispatch('box.tamper');
+      if (dev) assert.match(refused, /state key "data" is owned by namespace "box" resource #1 \(box\.loading\)/);
+      else assert.equal(refused, undefined);
+      assert.deepEqual(ui.state().box.data, dev ? { url: '/items?q=a' } : 'written by hand');
+    });
+  });
+
+  test(`dev: ${dev}: a resource whose request answers something that is not a request is refused with the resource`, async () => {
+    const { resources } = await import('../src/resources.js');
+    const { createFakeFetch } = await import('./support/helpers.mjs');
+    const namespaces = resourceNamespaces({ request: () => ({ url: '/items', query: 'a' }) });
+    assert.throws(() => mountSpec({ namespaces, spec: div(null, 'x'), plugins: [resources(createFakeFetch(() => ({})))], dev }), /^Error: namespace "box" resource #1 \(box\.loading\): request\(\) returned the unknown key "query"\. Did you mean "url"\?/);
+  });
+}
+
+for (const dev of [true, false]) {
+  test(`dev: ${dev}: a request() that answers undefined after a state change is AUI0402 with the resource, not a load that silently never happens`, async () => {
+    const { resources } = await import('../src/resources.js');
+    const { createFakeFetch, flushAsync } = await import('./support/helpers.mjs');
+    const fetchFunction = createFakeFetch((url) => ({ url }));
+    const reports = [];
+    await quietly(async () => {
+      const namespaces = resourceNamespaces({ request: ({ query }) => (query === 'forgot' ? undefined : { url: `/items?q=${query}` }) });
+      const { ui } = mountSpec({ namespaces, spec: div(null, 'x'), plugins: [resources(fetchFunction), (api) => api.onError((report) => reports.push(report))], dev });
+      await flushAsync(ui);
+      ui.dispatch('box.setQuery', { query: 'forgot' });
+      await flushAsync(ui);
+    });
+    const report = reports.find(({ code }) => code === 'AUI0402');
+    assert.ok(report, `AUI0402 is reported, got ${JSON.stringify(reports.map(({ code }) => code))}`);
+    assert.deepEqual(report.details, { namespace: 'box', resource: 1, onStart: 'loading', problem: 'not-a-request', got: 'undefined' });
+    assert.match(report.message, /^namespace "box" resource #1 \(box\.loading\): request\(\) returned undefined\. Return \{ url, method\?, headers\?, body\? \}, or null/);
+    assert.equal(fetchFunction.calls.length, 1, 'only the first, correct request was fetched');
+  });
+}
+
+test('a production build keeps the check of what request() answers (AUI0402) and leaves out the install checks of resources; its message decodes to the sentence', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { build } = await import('../build/build.mjs');
+  const { loadConfig } = await import('../build/config.mjs');
+  const { copyFixture } = await import('./copy-fixture.mjs');
+  const project = copyFixture('shell-site');
+  try {
+    const { chunks } = build({ ...(await loadConfig({ root: project.root })), projectRoot: project.root, outDir: 'dist' });
+    const [name, chunk] = Object.entries(chunks).find(([, entry]) => entry.modules.some((module) => module.endsWith('src/resources.js')));
+    const text = readFileSync(join(project.root, 'dist', chunk.javascript), 'utf8');
+    assert.match(text, /AUI0402/, `${name} checks what request() answers`);
+    assert.doesNotMatch(text, /is not a state key or derived value/, `${name} holds no install check of resources`);
+  } finally {
+    project.cleanup();
+  }
+  const { decodeError } = await import('../src/error-messages.js');
+  assert.match(decodeError('AUI0402 {"namespace":"box","resource":2,"problem":"no-url","got":"undefined"}').text, /^namespace "box" resource #2: request\(\) returned no "url" \(got undefined\)\. Return \{ url: "\/api\/items" \}/);
+  assert.match(decodeError('AUI0402 {"namespace":"box","resource":1,"onStart":"loading","problem":"unknown-key","key":"bodu"}').text, /^namespace "box" resource #1 \(box\.loading\): request\(\) returned the unknown key "bodu"\. Did you mean "body"\? Allowed keys: url, method, headers, body/);
+});
+
+test('the checks of shell plugins, page plugins and URL patterns throw from the real module; their stubs do nothing, and a page plugin error is given back as thrown', async () => {
+  const shellChecks = await import('../src/shell-checks.js');
+  const shellStub = await import('../build/stubs/shell-checks-omitted.js');
+  assert.throws(() => shellChecks.checkPrefetchOptions({ maxAge: 10 }), /^Error: withPrefetch\(\.\.\.\): maxAge is 10, not a whole number of milliseconds from 1000 to 600000/);
+  assert.throws(() => shellChecks.checkExtendsNavigation({}, 'withViewTransition'), /List withNavigation before withViewTransition in the plugins of defineShell: plugins: \[withNavigation, withViewTransition\]/);
+  assert.throws(() => shellChecks.checkNavigationExtension({ swap: 1 }), /^Error: extendNavigation: swap is number, not a function/);
+  assert.equal(shellStub.checkPrefetchOptions({ maxAge: 10 }), undefined);
+
+  const pageChecks = await import('../src/pages-checks.js');
+  const pageStub = await import('../build/stubs/pages-checks-omitted.js');
+  const thrown = new Error('boom');
+  const wrapped = pageChecks.pagePluginError('/', 0, function withThing() {}, thrown);
+  assert.match(wrapped.message, /^page "\/": plugins\[0\] \("withThing"\) threw boom\. A page lists plugin factories/);
+  assert.equal(wrapped.cause, thrown);
+  assert.equal(pageStub.pagePluginError('/', 0, null, thrown), thrown);
+
+  const { compileUrlPattern } = await import('../src/url-pattern.js');
+  assert.throws(() => compileUrlPattern('/docs/*rest/more'), /"\*rest" must be the last segment/);
+  const patternStub = await import('../build/stubs/url-pattern-checks-omitted.js');
+  assert.equal(patternStub.checkUrlPatternParts('/docs/*rest/more', [{ kind: 'rest', name: 'rest' }, { kind: 'literal', literal: 'more' }]), undefined);
+
+  const resourceStub = await import('../build/stubs/resources-checks-omitted.js');
+  assert.equal(resourceStub.ownershipOf('box', { owns: ['data'] }, 0), undefined, 'production keeps no record of owned keys: only development refuses a write to them');
+  const runtimeStub = await import('../build/stubs/runtime-checks-omitted.js');
+  const value = { items: [] };
+  assert.equal(runtimeStub.freezeDeep(value), value);
+  assert.equal(Object.isFrozen(value), false);
+});
+
 test('a production build reports the counts and the place of the first difference as a code with details, and decodeError turns them back into the sentence', async () => {
   const { decodeError } = await import('../src/error-messages.js');
   const production = 'AUI0305 {"created":4,"removed":2,"first":null,"kind":"element","insideId":"0.3"}';
@@ -139,10 +261,12 @@ const STUBS = {
   'pages-checks': 'pages-checks-omitted',
   'pages-server': 'pages-server-omitted',
   performance: 'performance-omitted',
+  'resources-checks': 'resources-checks-omitted',
   'runtime-checks': 'runtime-checks-omitted',
   'shell-checks': 'shell-checks-omitted',
   'spec-checks': 'spec-checks-omitted',
   'sync-apps-checks': 'sync-apps-checks-omitted',
+  'url-pattern-checks': 'url-pattern-checks-omitted',
   validate: 'validate-omitted',
   'window-events-checks': 'window-events-checks-omitted',
 };

@@ -86,6 +86,16 @@ export const MESSAGES = {
 
   AUI0401: { title: 'a plugin that draws into an element (mountElement) threw in its mount or its cleanup', text: ({ where, id, phase, cause }) => `${where}: ${phase === 'cleanup' ? 'the cleanup of' : 'mount of'} "${id}" threw: ${cause}` },
 
+  AUI0402: {
+    title: "a resource's request() returned something that is not null or { url, method?, headers?, body? }",
+    text: ({ namespace, resource, onStart, problem: kind, got, key }) => {
+      const where = `namespace "${namespace}" resource #${resource}${onStart ? ` (${namespace}.${onStart})` : ''}`;
+      if (kind === 'no-url') return problem(where, `request() returned no "url" (got ${got})`, 'Return { url: "/api/items" }; url is a non-empty string');
+      if (kind === 'unknown-key') return problem(where, `request() returned the unknown key "${key}"`, `${didYouMean(key, ['url', 'method', 'headers', 'body'])}Allowed keys: url, method, headers, body`);
+      return problem(where, `request() returned ${got}`, 'Return { url, method?, headers?, body? }, or null for "nothing to load right now"');
+    },
+  },
+
   AUI0501: { title: 'the page\'s ready(state) did not return true or false', text: ({ path, answer }) => problem(`page "${path}"`, `ready(state) returned ${answer === undefined ? 'undefined' : JSON.stringify(answer)}, not true or false`, 'Return a boolean, for example `state.items.status === \'ready\'`') },
   AUI0502: { title: 'a value of the page\'s head is not a string, a number or a boolean', text: ({ where, name, value }) => problem(where, `${name} is ${value === undefined ? 'undefined' : JSON.stringify(value)}, not a string, a number or a boolean`, `Make ${name} a string, number or boolean, or a function that returns one`) },
   AUI0503: { title: 'a URL in the page\'s head is unsafe', text: ({ where, name, value }) => problem(where, `${name} is an unsafe URL (${JSON.stringify(value)})`, 'Use an http(s), relative or mailto URL') },

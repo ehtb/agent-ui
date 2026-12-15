@@ -86,17 +86,19 @@ const encodeMappings = (segmentLines) => {
 
 export const composeSourceMap = ({ file, lines, sources, map }) => {
   const names = [...new Set(lines.filter(Boolean).map(({ path }) => path))];
+  const sourceIndexOf = new Map(names.map((path, index) => [path, index]));
   const symbolNames = [];
+  const symbolIndexOf = new Map(); // name -> its index in symbolNames, so a map of many names is composed in one pass
   const segmentLines = decodeMappings(map.mappings, `the source map of ${file}`).map((segments) =>
     segments.flatMap((segment) => {
       const origin = segment.length > 1 ? lines[segment[2]] : null;
       if (!origin) return []; // a line the bundler wrote itself (imports, the module wrapper) or a position the minifier did not map
-      const composed = [segment[0], names.indexOf(origin.path), origin.line - 1, 0];
+      const composed = [segment[0], sourceIndexOf.get(origin.path), origin.line - 1, 0];
       if (segment.length === 5 && Array.isArray(map.names) && typeof map.names[segment[4]] === 'string') {
         // Names are kept by the bundler, so a name of the minifier's input is the name in the source.
         const name = map.names[segment[4]];
-        if (!symbolNames.includes(name)) symbolNames.push(name);
-        composed.push(symbolNames.indexOf(name));
+        if (!symbolIndexOf.has(name)) symbolIndexOf.set(name, symbolNames.push(name) - 1);
+        composed.push(symbolIndexOf.get(name));
       }
       return [composed];
     }),
@@ -115,9 +117,10 @@ export const createSourceMap = ({ file, lines, sources }) => {
   const names = [...new Set(lines.filter(Boolean).map(({ path }) => path))];
   let previousSource = 0;
   let previousLine = 0;
+  const sourceIndexOf = new Map(names.map((path, index) => [path, index]));
   const mappings = lines.map((origin) => {
     if (!origin) return '';
-    const source = names.indexOf(origin.path);
+    const source = sourceIndexOf.get(origin.path);
     const line = origin.line - 1;
     // generated column 0, the source, its line, and column 0 of that line; every field after the first is relative to the last one written
     const segment = encodeVlq(0) + encodeVlq(source - previousSource) + encodeVlq(line - previousLine) + encodeVlq(0);

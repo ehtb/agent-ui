@@ -27,6 +27,7 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { fail } from '../src/messages.js';
 import { packageName } from './package-name.mjs';
+import { moduleData } from './parse-module.mjs';
 import { compileUrlPattern, sortBySpecificity } from '../src/url-pattern.js';
 import { validate } from '../src/validate.js';
 import { writeStyleModules } from './css-graph.mjs';
@@ -230,7 +231,7 @@ export const writeGeneratedModules = async (projectRoot, pages, { dev = false, d
         [
           `// Generated for ${page.file}: the page's finished spec (view + layout), as data.`,
           '// Do not edit; it is rewritten on every build.',
-          `export const spec = ${JSON.stringify(module.spec)};`,
+          `export const spec = ${moduleData(module.spec)};`,
           '',
         ].join('\n'),
       );
@@ -240,7 +241,7 @@ export const writeGeneratedModules = async (projectRoot, pages, { dev = false, d
       if (shellProblems.length) fail(page.file, `the content of the shell "${module.shellName}" is not valid:\n  ${shellProblems.join('\n  ')}`, `Fix the shell's content (the view of "${module.shellName}"); a production build checks what it ships as data`);
       // A shell's content is written once, whatever number of pages use it; two pages that give one name different content are a mistake.
       if (module.shellContent) {
-        const text = JSON.stringify(module.shellContent);
+        const text = moduleData(module.shellContent);
         const earlier = shells.get(module.shellName);
         if (earlier && earlier.text !== text) fail(page.file, `the content of the shell "${module.shellName}" differs from the one ${earlier.page.file} gives it`, 'Every page of a shell imports the same content from one module; a different header needs a different shell name');
         if (!earlier) {

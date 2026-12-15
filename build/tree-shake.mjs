@@ -190,6 +190,26 @@ export const shakeGraph = ({ graph, treeShake, sourceMaps = false }) => {
       staticDependencies: [...record.staticDependencies],
     });
   }
+  // A dependency that a module no longer binds anything from (its import was taken out with the code that used it, or it was an
+  // import for effect, `import './x.js'`) is kept only for what the module does when it loads: the module shaken to keep no export, and
+  // what that leaves of its own dependencies. A module the tool shakes to nothing, with no stylesheet and no effectful dependency, is
+  // then not loaded through that edge (it may still be loaded for the names another module binds).
+  const effectful = new Map(); // path -> boolean
+  const hasEffects = (path) => {
+    if (effectful.has(path)) return effectful.get(path);
+    effectful.set(path, true); // a cycle counts as effectful while it is being looked at: keeping an edge is never wrong
+    const record = modules.get(path);
+    const alone = shakeModule(path, record, []);
+    const result = alone.body !== '' || record.stylesheets.length > 0 || alone.dynamicDependencies.length > 0 || record.staticDependencies.some(hasEffects);
+    effectful.set(path, result);
+    return result;
+  };
+  for (const path of order) {
+    const record = records.get(path);
+    const binds = new Set(shaken.get(path).imports.map((imported) => imported.path));
+    record.staticDependencies = record.staticDependencies.filter((dependency) => binds.has(dependency) || hasEffects(dependency));
+  }
+
   const bound = new Set();
   for (const imports of importsOf.values()) for (const record of imports) bound.add(record.path);
   const removed = new Set();

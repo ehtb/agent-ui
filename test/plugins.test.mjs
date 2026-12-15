@@ -680,3 +680,90 @@ test('resources: a request() answer that is falsy but not null (false, 0, undefi
     assert.throws(() => searchApp(createFakeFetch(() => ({})), { request: () => answer }), /request\(\) returned/, String(answer));
   }
 });
+
+// ---- review of 2026-12 -------------------------------------------------------------------------------------------------------------
+
+const lifecycleApp = (fetchFunction, { delayMs, revalidate, serverRendered = false, initialState = {} } = {}) =>
+  mountSpec({
+    initialState,
+    namespaces: {
+      box: {
+        state: { query: 'a', status: 'idle', data: null },
+        actions: {
+          querySet: { args: { value: 'string' }, run: (store, { value }) => store.set('query', value) },
+          loading: { args: {}, run: (store) => store.set('status', 'loading') },
+          loaded: { args: { data: 'json' }, run: (store, { data }) => (store.set('status', 'ready'), store.set('data', data)) },
+          failed: { args: { message: 'string' }, run: (store, { message }) => store.set('status', `failed: ${message}`) },
+          cancelled: { args: {}, run: (store) => store.set('status', 'cancelled') },
+          idle: { args: {}, run: (store) => (store.set('status', 'idle'), store.set('data', null)) },
+        },
+        resources: [{
+          watch: ['query'],
+          request: ({ query }) => (query ? { url: `/s?q=${query}` } : null),
+          ...(delayMs ? { delayMs } : {}),
+          ...(revalidate ? { revalidate } : {}),
+          onStart: 'loading', onSuccess: 'loaded', onError: 'failed', onCancel: 'cancelled', onIdle: 'idle',
+          owns: ['status', 'data'],
+        }],
+      },
+    },
+    spec: { tag: 'p', children: 'x' },
+    plugins: [resources(fetchFunction, { serverRendered })],
+  });
+
+test('resources: a 204 answer is data null, not a JSON error', async () => {
+  const fetchFunction = createFakeFetch(() => ({ ok: true, status: 204, json: async () => { throw new SyntaxError('Unexpected end of JSON input'); } }));
+  const { ui } = lifecycleApp(fetchFunction);
+  await flushAsync(ui);
+  assert.equal(ui.state().box.status, 'ready');
+  assert.equal(ui.state().box.data, null);
+});
+
+test('resources: a request in flight that a debounced one replaced is cancelled (onCancel) when the debounced one is never started', async () => {
+  const gate = deferred();
+  const fetchFunction = createFakeFetch(() => gate);
+  const { ui } = lifecycleApp(fetchFunction, { delayMs: 30 });
+  await sleep(40);
+  await ui.settle();
+  assert.equal(ui.state().box.status, 'loading');
+  ui.dispatch('box.querySet', { value: 'ab' }); // waits for its debounce; the first request is aborted for it
+  await ui.settle();
+  ui.dispatch('box.querySet', { value: '' }); // nothing to load: the debounced one never starts
+  await flushAsync(ui);
+  assert.deepEqual(ui.log.map(([name]) => name).filter((name) => name === 'box.cancelled' || name === 'box.idle'), ['box.cancelled', 'box.idle']);
+  // A debounce that replaced nothing in flight owes no onCancel.
+  const quiet = lifecycleApp(createFakeFetch(() => ({ done: true })), { delayMs: 30, initialState: { box: { query: '' } } });
+  await quiet.ui.settle();
+  quiet.ui.dispatch('box.querySet', { value: 'x' });
+  quiet.ui.dispatch('box.querySet', { value: '' });
+  await flushAsync(quiet.ui);
+  assert.deepEqual(quiet.ui.log.map(([name]) => name).filter((name) => name === 'box.cancelled'), []);
+});
+
+test("resources: a server-rendered resource with revalidate 'never' goes idle (onIdle) when its request later becomes null", async () => {
+  const fetchFunction = createFakeFetch(() => ({ fresh: true }));
+  const { ui } = lifecycleApp(fetchFunction, { revalidate: 'never', serverRendered: true, initialState: { box: { status: 'ready', data: { server: true } } } });
+  await flushAsync(ui);
+  assert.equal(fetchFunction.calls.length, 0, 'the server already loaded it');
+  ui.dispatch('box.querySet', { value: '' });
+  await flushAsync(ui);
+  assert.equal(ui.state().box.data, null);
+  assert.equal(ui.state().box.status, 'idle');
+});
+
+test('resources: a replay forgets the cancel a debounce owed, so a later debounced request that never starts does not run onCancel', async () => {
+  const gate = deferred();
+  const fetchFunction = createFakeFetch(() => gate);
+  const { ui } = lifecycleApp(fetchFunction, { delayMs: 30 });
+  await sleep(40);
+  await ui.settle();
+  ui.dispatch('box.querySet', { value: 'ab' }); // replaces the request in flight: an onCancel is owed if it never starts
+  await ui.settle();
+  await ui.replay([]); // the timer and the debt go with the replay
+  await ui.settle();
+  ui.dispatch('box.querySet', { value: 'abc' }); // a debounce that replaced nothing in flight
+  await ui.settle();
+  ui.dispatch('box.querySet', { value: '' });
+  await flushAsync(ui);
+  assert.deepEqual(ui.log.map(([name]) => name).filter((name) => name === 'box.cancelled'), []);
+});

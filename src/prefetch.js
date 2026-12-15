@@ -26,35 +26,16 @@
 // Every hover on a soft link makes the server render a page: a site whose pages are expensive to render, or that lists hundreds of
 // soft links, may prefer to leave this plugin out.
 import { fetchPlainDocument, readDocument } from './navigation.js';
-import { fail } from './messages.js';
 import { isPlainObject, markPagePlugin } from './spec-core.js';
-import { didYouMean } from './messages.js';
+import { checkExtendsNavigation, checkPrefetchOptions } from './shell-checks.js';
 
 const MAX_PREFETCHES = 8;
 const MAX_AGE = 5000; // ms, the default `maxAge`
-const OPTION_KEYS = ['pointerdown', 'viewport', 'maxAge'];
-
-// `withPrefetch({ ... })` is checked where it is written: an unknown key, a value of the wrong kind.
-const checkPrefetchOptions = (options) => {
-  if (options === undefined) return;
-  if (!isPlainObject(options)) fail('withPrefetch(...)', `the argument must be an object of options, got ${options === null ? 'null' : typeof options}`, `Write withPrefetch({ ${OPTION_KEYS.join(': true, ')}: ... }), or list withPrefetch without calling it`);
-  for (const key of Object.keys(options)) {
-    if (!OPTION_KEYS.includes(key)) fail('withPrefetch(...)', `unknown option "${key}"`, `${didYouMean(key, OPTION_KEYS)}Allowed options: ${OPTION_KEYS.join(', ')}`);
-  }
-  for (const key of ['pointerdown', 'viewport']) {
-    if (key in options && typeof options[key] !== 'boolean') fail('withPrefetch(...)', `${key} is ${JSON.stringify(options[key])}, not true or false`, `Write ${key}: true to fetch on ${key === 'viewport' ? 'a link scrolling into view' : 'the press'}, or leave it out`);
-  }
-  if ('maxAge' in options && (!Number.isInteger(options.maxAge) || options.maxAge < 1000 || options.maxAge > 600000)) {
-    fail('withPrefetch(...)', `maxAge is ${JSON.stringify(options.maxAge)}, not a whole number of milliseconds from 1000 to 600000`, 'Write maxAge: 30000 to use a fetched document for thirty seconds (the default is 5000)');
-  }
-};
 
 // `now` is injectable, for tests that must age a document.
 export const prefetch = ({ win, fetchFunction, basePath = '', now = () => Date.now(), pointerdown = false, viewport = false, maxAge = MAX_AGE }) => (api) => {
   if (!win.history) return; // a server renders the shell too, and has no visitor to hover: there is nothing to do
-  if (typeof api.extendNavigation !== 'function') {
-    fail('withPrefetch', 'the shell has no navigation to extend', 'List withNavigation before withPrefetch in the plugins of defineShell: plugins: [withNavigation, withPrefetch]');
-  }
+  checkExtendsNavigation(api, 'withPrefetch');
   const document = win.document;
   const prefetches = new Map(); // key (the site's path and search) -> { at, text: promise of { text, key } (key: where a redirect led), or null }
   const hinted = new Set(); // the entry files already hinted
@@ -154,7 +135,7 @@ export const prefetch = ({ win, fetchFunction, basePath = '', now = () => Date.n
 const isShellEnvironment = (value) => isPlainObject(value) && 'win' in value;
 export const withPrefetch = markPagePlugin(function withPrefetch(optionsOrEnvironment) {
   if (isShellEnvironment(optionsOrEnvironment)) return prefetch({ win: optionsOrEnvironment.win, fetchFunction: optionsOrEnvironment.fetchFunction, basePath: optionsOrEnvironment.basePath });
-  checkPrefetchOptions(optionsOrEnvironment);
+  checkPrefetchOptions(optionsOrEnvironment); // checked where it is written: an unknown key, a value of the wrong kind
   return markPagePlugin(function withPrefetch({ win, fetchFunction, basePath }) {
     return prefetch({ win, fetchFunction, basePath, ...optionsOrEnvironment });
   });

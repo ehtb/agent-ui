@@ -5,7 +5,7 @@
 //
 // The JavaScript never imports CSS: page.js, view.js and component modules run in Node (build, check, serve), which cannot
 // load .css. A style module is generated and is only reached by a browser entry.
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { BuildError, lineOf } from './parse-module.mjs';
 import { importPath, toPosixPath } from './import-path.mjs';
@@ -91,6 +91,14 @@ export const readCssImports = (path, text) => {
   let index = 0;
   for (;;) {
     index = skipTrivia(text, index, path);
+    // CSS allows two statements before @import: @charset (dropped: the build writes UTF-8, and a second one in a chunk would be invalid)
+    // and an @layer order statement without a block (kept: it may stand anywhere at the top level of the chunk).
+    const before = /^@charset\s+(["'])[^"'\n]*\1\s*;|^@layer\s+[\w-]+(?:\.[\w-]+)*(?:\s*,\s*[\w-]+(?:\.[\w-]+)*)*\s*;/i.exec(text.slice(index, index + 500));
+    if (before) {
+      if (/^@charset/i.test(before[0])) edits.push({ start: index, end: index + before[0].length });
+      index += before[0].length;
+      continue;
+    }
     if (!/^@import\b/i.test(text.slice(index))) break;
     const start = index;
     const line = lineOf(text, start);
@@ -157,6 +165,11 @@ export const readStyleGraph = ({ projectRoot, entries }) => {
     if (!existsSync(absolute)) {
       if (from) cssFail(from.path, from.line, `the @import "${from.specifier}" points to "${path}", which does not exist`, 'Check the path and the spelling, and create the CSS file it names');
       cssFail(path, 0, 'the CSS file does not exist', 'Create it, or remove it from the page definition');
+    }
+    // Inside as written and inside on the disk: a link to a stylesheet elsewhere would put a file of another folder into the site.
+    const realInside = relative(realpathSync(projectRoot), realpathSync(absolute));
+    if (realInside === '..' || realInside.startsWith('../') || realInside.startsWith('..\\') || isAbsolute(realInside)) {
+      cssFail(from?.path ?? path, from?.line ?? 0, `"${path}" is a symbolic link to a file outside the project`, 'Keep the CSS file itself inside the project, not a link to it');
     }
     const text = readFileSync(absolute, 'utf8');
     const { imports, css } = readCssImports(path, text);
@@ -229,7 +242,8 @@ export const writeStyleModules = ({ projectRoot, generatedDirectory, entries, gl
     const hasOwnCss = skipTrivia(file.css, 0, path) < file.css.length;
     if (hasOwnCss) lines.push(`import '${importPath(wrapper, resolve(projectRoot, path))}';`);
     writeFileIfChanged(wrapper, `${lines.join('\n')}\n`);
-    if (file.imports.length && hasOwnCss) cssOverrides.set(path, file.css);
+    // The CSS without what the build took out (its @import and @charset statements); a file it did not change is read from the disk.
+    if (file.css !== file.source && hasOwnCss) cssOverrides.set(path, file.css);
   }
   return { wrapperOf, cssOverrides, sources: order, files };
 };

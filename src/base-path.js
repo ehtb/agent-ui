@@ -11,7 +11,7 @@ export const withBase = (basePath, url) => (basePath && typeof url === 'string' 
 // The attributes that hold URLs of the site, and how: one URL (href, src, action, formaction, cite), a list separated by spaces (ping),
 // or image candidates, "url descriptor" separated by commas (srcset). A URL in a srcset that holds a comma is not supported.
 const LIST_ATTRIBUTES = { ping: ' ', srcset: ',' };
-export const BASE_PATH_ATTRIBUTES = ['href', 'src', 'action', 'formaction', 'cite', 'ping', 'srcset'];
+export const BASE_PATH_ATTRIBUTES = ['href', 'src', 'action', 'formaction', 'cite', 'ping', 'srcset', 'poster'];
 export const withBaseInAttribute = (basePath, name, value) => {
   if (!basePath || typeof value !== 'string') return value;
   const separator = LIST_ATTRIBUTES[name];
@@ -23,8 +23,12 @@ export const withBaseInAttribute = (basePath, name, value) => {
 };
 
 // The site's own path for a path on the wire: "/shop/about" -> "/about", "/shop" and "/shop/" -> "/"; null for a path outside the base.
+// A path that starts with "//" is no path of the site: written back as a URL it is another host ("//evil.example"), so a soft
+// navigation, a prefetch or a server that took it for one of the site's pages could be led off the site.
 export const withoutBase = (basePath, pathname) => {
+  if (typeof pathname !== 'string' || pathname.startsWith('//')) return null;
   if (!basePath) return pathname;
   if (pathname === basePath) return '/';
-  return pathname.startsWith(`${basePath}/`) ? pathname.slice(basePath.length) : null;
+  const sitePath = pathname.startsWith(`${basePath}/`) ? pathname.slice(basePath.length) : null;
+  return sitePath?.startsWith('//') ? null : sitePath;
 };

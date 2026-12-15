@@ -5,7 +5,7 @@ A build turns the folders below `pages/` into a site in `dist/` that any static 
 ```
 agent-ui build        production: hashed file names, comments and indentation stripped, spec validator left out
 agent-ui build --dev  development: stable names, readable output, validator included
-agent-ui dev          development server with hot reload at http://127.0.0.1:8080 (port: --port, then PORT, then 8080)
+agent-ui dev          development server with hot reload at http://127.0.0.1:8080, rendered per request (port: --port, then PORT, then 8080)
 agent-ui serve        the built site, rendered per request, at http://127.0.0.1:8080 (development and test only; same port rule)
 ```
 
@@ -23,11 +23,11 @@ The package is split so that each part can be imported, bundled and dropped on i
 
 | Import | Part | Reaches |
 |---|---|---|
-| `agent-ui` | the runtime | the validator and three small shared modules (`src/spec-core.js`, `src/messages.js`, `src/namespaces.js`) |
+| `agent-ui` | the runtime | the shared modules (`src/spec-core.js`, `src/namespaces.js`, `src/errors.js`), the validator and the runtime's checks (`src/runtime-checks.js`, which brings `src/messages.js`); production builds replace the last two by stubs |
 | `@ehtb/agent-ui/prefetch`, `/view-transition` | the plugins that make a soft navigation faster (hover prefetch, View Transition) | `navigation` (their hooks live there); only shells that list them download them |
 | `@ehtb/agent-ui/shell`, `/navigation` | a shell's definition and the soft navigation plugin | `shell` reaches the runtime and `syncApps`; `navigation` reaches the pages module: only pages that list a shell download them |
 | `@ehtb/agent-ui/pages` | `definePage`, `startPage` and `pageOf`, what every page and generated entry runs | the runtime, hydration, the URL patterns and the server-only and development halves that production builds replace by stubs; the debug panel only through a dynamic `import()` |
-| `@ehtb/agent-ui/resources`, `/url-pattern` | a plugin and the URL pattern matcher | nothing from the runtime (`resources` reaches only `src/messages.js`) |
+| `@ehtb/agent-ui/resources`, `/url-pattern` | a plugin and the URL pattern matcher | nothing from the runtime: `resources` reaches `src/spec-core.js`, `src/errors.js` and its checks (`src/resources-checks.js`), `url-pattern` its checks (`src/url-pattern-checks.js`); production browser bundles replace the checks by stubs |
 | `@ehtb/agent-ui/window-events`, `/components`, `/spec-tools`, `/memoize` | plugins and tools | the shared modules, plus the validator for `spec-tools` |
 | `@ehtb/agent-ui/spec` | spec builders | the shared modules; in development also the call-site checks (`src/spec-checks.js`) and the validator's grammar, in production a stub replaces the checks |
 | `@ehtb/agent-ui/devtools` | the debug console | nothing; an app made with `debug: true` fetches it on demand |
@@ -130,7 +130,8 @@ The accepted form is one statement per import, at the top of the file, before ru
 
 - The path is relative and ends in `.css`; a URL, a package name, `url(...)`, and `layer`, `supports` or a media query on the import are refused with a fix. Put a media query inside the imported file.
 - Imported files may import further files. Cycles are refused with the chain.
-- `@import` after another rule is refused; the build does not leave it for the browser to fetch.
+- `@import` after another rule is refused; the build does not leave it for the browser to fetch. Only `@charset "utf-8";` (dropped: the build writes UTF-8) and `@layer` order statements (`@layer base, components;`, kept) may come before it, as in CSS itself.
+- A `url()` is not rewritten. The build writes the CSS into `/<assetsDir>/`, so a relative `url()` is relative to that folder, not to the source file: `url(../images/a.png)` in any `page.css` is `/images/a.png`, a file of `public/`.
 - Order is global CSS first, imported files before their importer, and `page.css` last, so a page rule can override a shared component rule. For unrelated shared files whose order matters, use `@layer` or keep them in one importer.
 - CSS stays global: importing a component's stylesheet includes it in the pages that import it; it does not scope its selectors. Use a naming convention such as `ui-alert`.
 
@@ -166,13 +167,23 @@ The bundler has no JavaScript parser. It accepts the subset below, and each stat
 | `import * as ns from './file.js';` | |
 | `import('./file.js')` | String literal only. Creates a lazy chunk. |
 | `import { a } from 'package'`, `'package/subpath'` | Resolved through `node_modules`, or the package importing itself, and the package's `exports` map with the `import` and `default` conditions and one `*` wildcard. The target must be an ES module `.js`, `.mjs` or `.css` file. This is how `agent-ui` itself is imported. |
-| `export const|function|class name`, `export { a, b as c };` | Exports must not be reassigned elsewhere, because imports are bound once. |
+| `export const|function|class name`, `export { a, b as c };` | Exports must not be reassigned elsewhere, because imports are bound once. `export const a = 1, b = 2` exports both names. |
 | `export { a, b as c } from './file.js';` | A named re-export, in the project and in packages. An importer of the name is written against the module that defines it (through any chain of re-exports), so the re-exporting module is in a page only when the page imports something of its own from it, or imports it as a namespace, for its effect or dynamically. `export * from` is an error: list the names. |
 | `import name from 'x'`, `import name, { a } from 'x'`, `import name, * as ns from 'x'`, `export default ...` | **In files of a package only**, so code you cannot change can be bundled: the file a package import (`'package'`, `'package/subpath'`) resolves to, including a linked, `file:` or workspace package whose real path is outside `node_modules`, and the files it imports by relative path (the project importing itself by its own package name is not a package). The default export is the key `default` of the module's exports (`import { default as name }` and `export { name as default }` are the same thing). A named function or class declaration keeps its name; any other `export default` value is assigned to a local called `moduleDefault` (`moduleDefault2`, ... if the file already uses that name). The project's own files keep one form: named exports only. |
 
-These are build errors that name the file and the line (`lib.js:12: ...`): default imports and exports in the project's own files (they are accepted in a package), `export * from` and `export * as name from` (list the names: `export { a, b } from './x.js'`), a re-export of a stylesheet, the same export name twice, an `import` or `export` that does not start its line, `export let` and `export var`, destructuring exports, bare specifiers that name no installed package or no exported path, `node:` built-ins, imports of other file types, missing files, and import cycles. `agent-ui check` reads the modules the same way and reports them too, so they are found before a build or `agent-ui dev` refuses them.
+Each of these is a build error that names the file and the line (`lib.js:12: ...`). `agent-ui check` reads the modules the same way, so it reports them before a build or `agent-ui dev` refuses them.
 
-Statements are found in code only: an `import` or `export` written in a comment, a string or a template literal is not a dependency and not an error. Regular expression literals are skipped where one can start after an operator, `(`, `,` or `return`; after `)` or `]` a `/` is read as a division.
+- A default import or export in the project's own files (a package may have them).
+- `export * from` and `export * as name from`. List the names instead: `export { a, b } from './x.js'`.
+- `export let`, `export var`, and destructuring exports (also after a comma: `export const a = 1, { b } = c`).
+- The same export name twice.
+- An `import` or `export` that does not start its line.
+- A re-export of a stylesheet, or `import()` of one.
+- A bare specifier that names no installed package or no exported path, a `node:` built-in, an import of another file type, or a missing file.
+- An import cycle.
+- The text `⟦module:` or `⟦dynamic:` in a source. It is the bundler's own marker for an import; write the bracket as `\u27e6`. A page's text may show it: the build writes a page's finished spec and a shell's content with the bracket escaped.
+
+Statements are found in code only: an `import` or `export` written in a comment, a string or a template literal is not a dependency and not an error. Regular expression literals are skipped where one can start after an operator, `(`, `,` or a keyword such as `return`; after `]`, or after `)` that does not close the head of `if`, `while`, `for` or `with`, a `/` is read as a division, and so it is after a property, a private name (`#in`) and `of` outside the head of a `for`. A method called `import` (`loader.import('./x.js')`) is not `import()`, and a byte order mark at the start of a file is ignored.
 
 Not detected: top-level `await`. Module bodies are wrapped in a synchronous function, so it would fail when the chunk loads.
 
@@ -191,15 +202,15 @@ The generated file is third-party code: the framework imports nothing from it, a
 
 | Key | Meaning |
 |---|---|
-| `manualChunks` | `{ chunkName: [patterns] }`. |
+| `manualChunks` | `{ chunkName: [patterns] }`. A chunk name is letters, digits, `-` and `_`. In a pattern `*` is any text within one folder, `**` any text across folders and `?` one character other than `/`. |
 | `minSharedChunkBytes` | Chunks that are not a page's own and are smaller than this many bytes of JavaScript and CSS source are folded into a bigger chunk (default `4096`; `0` keeps one chunk per combination of pages and layer). See "How chunks are chosen". |
-| `outDir`, `assetsDir` | Output locations, default `dist` and `assets`. Files below `assetsDir` are served with immutable caching, and `manifest.json` records the name. |
+| `outDir`, `assetsDir` | Output locations, default `dist` and `assets`. `assetsDir` is a folder name (letters, digits, `-` and `_`). Files below `assetsDir` are served with immutable caching (by `agent-ui serve`; `agent-ui dev` writes names without hashes and caches nothing), and `manifest.json` records the name. |
 | `hash` | Content hashes in file names, default `true`. |
 | `sourceMaps` | `true` writes a `<chunk>.js.map` next to every chunk and ends the chunk with `//# sourceMappingURL=...`; the manifest lists it as `sourceMap`. Default `false`. See "Source maps". `agent-ui build --source-maps` turns it on for one build. With `transform`, the transform returns its own map (below). |
 | `minify` | Strip comments and layout whitespace from JavaScript and CSS. Names are never changed, so the output stays greppable and stack traces readable. Off in `--dev`. |
 | `treeShake` | `(code, { file, keep, sourceMap }) => result`, or `esbuildTreeShake(esbuild)`: leaves out what no page uses. Default: off, whole modules are included. See "Tree shaking". |
 | `transform` | `(code, { file, kind, sourceMap }) => result`, run after `minify` on every chunk. `kind` is `'javascript'` or `'css'`, `file` the chunk's name. `sourceMap` is `true` for a JavaScript chunk when `sourceMaps` is on: the transform then returns `{ code, map }`, its code and its own source map (an object or its JSON); otherwise it returns the code as a string. Any other result is a build error with the fix. Plug a real minifier in here, for example esbuild's `transformSync(code, { minify: true, format: 'esm' }).code`. `examples/events/build.config.mjs` does this for production builds only, with source maps (`transform: dev ? undefined : ...`, with `loader: 'css'` for stylesheets): the runtime chunk goes from 48.1 KB to 25.2 KB (gzip 13.0 to 10.3 KB). Names of exports and imports between chunks are kept, so chunks still load each other. The minifier is the project's own `devDependency`; the framework imports nothing. |
-| `replaceModules` | `{ 'src/validate.js': 'build/stubs/validate-omitted.js' }`: use another file's source for a module. This is how the validator, the runtime's own message checks (`src/runtime-checks.js`), the builders' checks, the page checks and the checks of shells and `syncApps` are left out of production builds, and the server-only half of pages (`src/pages-server.js`) out of every browser bundle. |
+| `replaceModules` | `{ 'src/validate.js': 'build/stubs/validate-omitted.js' }`: use another file's source for a module. This is how the validator, the runtime's own message checks (`src/runtime-checks.js`), the builders' checks, the page checks, the checks of shells and their plugins, of resources (`src/resources-checks.js`) and of `syncApps`, and the checks of URL patterns (`src/url-pattern-checks.js`, which the build runs on every page's pattern) are left out of production builds, and the server-only half of pages (`src/pages-server.js`) out of every browser bundle. |
 | `api` | Path of a Node module exporting `createApi({ root })`: the project's JSON endpoints and form handlers. Used by `agent-ui serve` for the HTTP endpoints. It does not answer the page's own data requests while rendering; `fetchFunction` does. |
 | `fetchFunction` | `(url, init) => Promise<response>`: answers the data requests a page makes while it is rendered on the server (`agent-ui build --static`, `agent-ui check`, `agent-ui serve`). There is no default source of data; a page that fetches while rendering needs one (files, an in-process API, a running server). See "Data while rendering". |
 | `renderTimeoutMs` | How long a page that declares `ready` may take to become ready while it is rendered. Default `2000`. A static build fails on timeout; `createSsrHandler` answers 503 unless its own `onTimeout` says otherwise. |
@@ -207,9 +218,9 @@ The generated file is third-party code: the framework imports nothing from it, a
 | `basePath` | The path the site is served below, for example `'/shop'` (default: the root). Specs, page folders, `route.path`, resources and the API keep the site's own paths; the build, the runtime, the render server and soft navigation add or remove the base on the wire. See "A site below a base path". |
 | `budgets` | `{ pageGzipBytes?, stateBytes?, elements?, listRows? }`: limits that turn a page over them into an error. `pageGzipBytes` fails the build; the others are `agent-ui check` problems. See "Budgets". |
 | `checks` | `[forbidTags({ button: 'Use Button from ui/button.js' }), { name, node }]`: the project's own rules for its pages, run over every finished spec and shell by `agent-ui check` and a production build. See "Project checks". |
-| `publicDir` | Directory copied as it is to the output root (a symbolic link in it is refused: it would publish what it points to), so `public/data.json` becomes `/data.json`. Use it for data files and images that pages fetch by URL. |
+| `publicDir` | Directory inside the project, also once its symbolic links are followed, copied as it is to the output root (a folder that is a link, or a link in it, is refused: it would publish what it points to), so `public/data.json` becomes `/data.json`. Use it for data files and images that pages fetch by URL. |
 
-**The configuration is checked before anything runs.** An option that is not in this table fails with the list of allowed options and, for a near miss, `Did you mean "outDir"?`. A value of the wrong kind says what to write. The build deletes its output directory first, so it refuses an `outDir` that is the project root, that lies outside it, or that contains the pages, a `publicDir` or a `package.json`.
+**The configuration is checked before anything runs.** An option that is not in this table fails with the list of allowed options and, for a near miss, `Did you mean "outDir"?`. A value of the wrong kind says what to write. The build deletes its output directory first, so it refuses an `outDir` that is the project root, that lies outside it (also once symbolic links are followed), or that contains the pages, a `publicDir` or a `package.json`.
 
 The pages are not in this table because nothing configures them: the folders below `pages/` are the pages. Optional files next to the pages: `pages/style.css` (styles of every page); beside a `page.js`, its `view.js` (the content) and `page.css` (that page's styles). Both CSS files may `@import` shared CSS files (see "CSS imports").
 
@@ -259,7 +270,7 @@ export default ({ dev = false } = {}) => ({
 How it works, because it decides what stays. The bundler owns the module graph, so it decides **which names are used**; the tool decides **what in a module is dead code**.
 
 1. Every module has the exports that something uses: the names the modules that import it bind, all of them for a namespace import (`import * as ui`), for an entry and for a module a dynamic `import()` loads. A name a module only re-exports is used in the module that defines it (the bundler already imports it from there).
-2. The tool gets the module's code (the bundler took the import and export statements out) and `keep`, the names that must stay, and returns the code without the top-level declarations it can show to be unused. It never sees the other modules. esbuild keeps what it cannot show to be harmless: **a call at the top level of a module stays**, and so does the declaration that holds its result (`const table = makeTable()`). It knows a few built-ins (`Symbol()`, `new Set()`); another call is marked pure with `/* @__PURE__ */` before it, or by name in `pure: [...]`.
+2. The tool gets the module's code (the bundler took the import and export statements out) and `keep`, the names that must stay, and returns the code without the top-level declarations it can show to be unused. It never sees the other modules. esbuild keeps what it cannot show to be harmless: **a call at the top level of a module stays**, and so does the declaration that holds its result (`const table = makeTable()`). It knows a few built-ins (`Symbol()`, `new Set()`); another call is marked pure with `/* @__PURE__ */` before it, or by name in `pure: [...]`. An import whose names were all taken out (and an import for effect, `import './x.js'`) keeps its module loaded only when that module does something when it loads: the bundler asks the tool once more for the module with `keep` empty, and a module left without code, stylesheet or such a dependency is not loaded through that import.
 3. An import that the remaining code no longer mentions is dropped, which makes more exports of the module it came from unused. Steps 1 to 3 repeat until nothing changes.
 4. A module with nothing left (no code, no export that is used, no stylesheet, no import it needs) leaves the graph, with its chunk; so does an `import()` target whose call was left out. A module that does something when it is imported, a side-effect import, and a module with a stylesheet stay.
 
@@ -292,6 +303,8 @@ With `sourceMaps`, the tool returns `{ code, map }` (`esbuildTreeShake` does) an
 ## Rendering on the server per request (`agent-ui serve`)
 
 `agent-ui build && agent-ui serve` serves `dist/` at http://127.0.0.1:8080. `serve` renders from the project's sources, so it needs them (and `build.config.mjs`) next to the build, and it refuses a build that is older than the sources (`manifest.json` records a hash of what the build read): run `agent-ui build` again. It cannot serve someone else's `dist/`. A request whose path matches a page's URL is rendered **for the requested URL** with the page's own `create()`: a request for `/blog/post/2` arrives with that post in the HTML and its state embedded, and the browser app takes over from there. The page's `ready(state)` says when it has its data and `status(state)` the HTTP status, for example 404 for an item that does not exist. The built page is the template. Markup sits between `<!--ssr:start-->` and `<!--ssr:end-->`, and the state script is replaced on every request, so the static prerender and the per-request render share one path. Data requests the page makes, such as `/articles.json`, are answered by `fetchFunction`.
+
+The files of the build are sent as they are, except what is not for visitors: a page's template (`about.html`: the renderer answers for the page, with its state and its status), `manifest.json`, any file or folder whose name starts with a dot (but `/.well-known/`), and a file a symbolic link puts outside the output directory. These answer 404.
 
 A page that declares `ready` gets `renderTimeoutMs` (default 2000) to become ready. `createSsrHandler` answers 503 when the deadline passes, because a half-loaded page must not be mistaken for a finished one; it logs the timeout through `log`. Pass `onTimeout: 'serve'` only when a partial page is acceptable, or raise `renderTimeoutMs` in `build.config.mjs` (or `timeoutMs` per handler). `agent-ui build --static` fails instead of writing a page that never became ready. A client that disconnects aborts the render: its resources and data requests are stopped, and no response or error is written to the closed socket. The request context carries that `AbortSignal` as `signal`.
 
@@ -345,7 +358,7 @@ This is a demo server. It has no compression, no streaming, no file-upload or `m
 
 ## Static files, forms and APIs
 
-**A static site is not served by the framework.** `createStaticHandler` sends files and the shell of a page for `agent-ui dev`; it does not map `/about` to `about/index.html`. Put the output of `agent-ui build --static` on a file host (nginx, a CDN, `express.static`), which does that itself.
+**A static site is not served by the framework.** `createStaticHandler` sends files, and the shell of a page when `agent-ui dev` has no renderer; it does not map `/about` to `about/index.html`. Put the output of `agent-ui build --static` on a file host (nginx, a CDN, `express.static`), which does that itself.
 
 **Static files.** Anything in `public/` is copied as it is, so `public/terms.html` is served at `/terms.html`. A link to such a file is not a page, and `agent-ui check` accepts it because the file exists.
 
@@ -391,7 +404,7 @@ export default () => ({
 **Serving and checking.**
 
 - `agent-ui serve` renders the pages per request (see "Rendering on the server"); a path that matches no page and no file is a 404. There is no catch-all page: a URL that should work is a page folder. (A page with a dot in the last segment, such as `/user/jane.doe`, is a page; only a known file extension makes a path a file.)
-- `agent-ui dev` swaps the edited page in place (hot reload, keeping its state) and rebuilds on change (API.md section 12). Pages render in the browser from their shells.
+- `agent-ui dev` swaps the edited page in place (hot reload, keeping its state) and rebuilds on change (API.md section 12). Pages are rendered on the server per request and the API answers, as with `agent-ui serve`, from the last good build.
 - `agent-ui check --config=<file>` renders every page in development mode (a page with parameters at the URLs its view.js lists in `paths`) and lists problems without building (API.md section 13). It reads the modules the entries reach the way the bundler does, once, and reports every source problem a build would refuse (`agent-ui build` stops at the first). It renders a few URLs at a time (a small fixed bound), so pages that wait on data do not wait for each other; the report stays in page and URL order, and a page that never becomes ready costs one wait of `renderTimeoutMs` per batch instead of one per page. A `fetchFunction` that keeps mutable state therefore sees requests interleaved, as it would on a server that answers visitors at the same time. For every page it also checks that a browser would take over the server's markup (this renders each URL at least three more times, and up to three more when the page changes with the time, the time zone or the locale, because each of them is found by rendering again; a large site takes correspondingly longer) (`API.md`, "Taking over server markup"): the page made from the state the document carries must be the markup the server wrote, the same on a second render (no random number, no counter), and the same under another time, time zone and locale; the report names which of them the page depends on and where the markup first differs. Markup that an HTML parser rewrites (a `div` in a `p`, a `tr` straight in a `table`) is a spec problem the validator reports with the fix. It prints what every page it rendered costs: the elements it shows, the rows of its largest list and the bytes of its state script; `budgets` turn a page over a limit into a problem. Requests to `/api/` are answered by the project's `api` module, so a resource whose URL no endpoint answers is reported with the page that made it (each render keeps its own misses). It checks every link in a page's spec: a literal `href` that starts with `/` must be a page, a file in `publicDir` or an API path; a message lists ten pages at most, so one broken link on a site with a thousand pages stays readable.
 - `agent-ui init` writes the rules for agents into `AGENTS.md` of the project root, between `<!-- agent-ui:start -->` and `<!-- agent-ui:end -->`: the file is created when it does not exist, and when it does the block is added (or its own block replaced) and the rest is kept. The text is the block of the package's `docs/AGENT-RULES.md` (the root `AGENTS.md` is for work on the framework and is not published), so an agent that only reads the project's own file still learns the rules (the file in `node_modules` is not loaded by one). Run it again after an upgrade to refresh the block. `agent-ui check` prints a note when `AGENTS.md` does not mention agent-ui.
 - `agent-ui schema [file]` writes the JSON Schema of the spec grammar. The default is `./spec.schema.json` in the current directory. In this repository `npm run schema` regenerates `docs/spec.schema.json`.
@@ -405,7 +418,7 @@ export default () => ({
 - `createSsrHandler` answers only below the base (a request outside goes to `next()`), takes it off the path before it looks for the page, and adds it to a form's redirect; `agent-ui serve` and `agent-ui dev` serve the files below it;
 - soft navigation fetches the site's path, pushes the address with the base, and leaves a link outside the base to the browser.
 
-CSS is not rewritten: a `url()` in a stylesheet is relative to the stylesheet (`url(../images/a.png)`), or carries the base itself.
+CSS is not rewritten: a relative `url()` is relative to the stylesheet the build writes in `/<assetsDir>/` (`url(../images/a.png)` is `<base>/images/a.png`), and a root-absolute one carries the base itself.
 
 ## Budgets
 

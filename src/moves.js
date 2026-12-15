@@ -17,20 +17,22 @@ export const moves = (api) => {
     if (!canAnimate()) return null;
     // "First" is where the row is on screen now, which for a row still sliding from an earlier move is partway. That earlier animation
     // is cancelled right after measuring, so "Last" is the real layout slot and two animations never stack on one row.
+    // Every position is read before anything is changed, and every change made after all are read: a read after a change makes the
+    // browser lay the page out again, once per row.
     const before = new Map();
     for (const element of staying) {
-      if (element.__transitionMs && !element.__follow && element.getBoundingClientRect) {
-        before.set(element, element.getBoundingClientRect());
-        element.__moveAnimation?.cancel();
-      }
+      if (element.__transitionMs && !element.__follow && element.getBoundingClientRect) before.set(element, element.getBoundingClientRect());
     }
     if (!before.size) return null;
+    for (const element of before.keys()) element.__moveAnimation?.cancel();
     return () => {
+      const moved = [];
       for (const [element, rect] of before) {
         if (!element.animate) continue;
         const after = element.getBoundingClientRect();
-        const deltaX = rect.left - after.left;
-        const deltaY = rect.top - after.top;
+        moved.push([element, rect.left - after.left, rect.top - after.top]);
+      }
+      for (const [element, deltaX, deltaY] of moved) {
         if (deltaX === 0 && deltaY === 0) continue;
         element.__moveAnimation = element.animate([{ transform: `translate(${deltaX}px, ${deltaY}px)` }, { transform: 'none' }], { duration: element.__transitionMs, easing: 'ease' });
       }

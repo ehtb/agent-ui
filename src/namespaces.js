@@ -68,11 +68,12 @@ export const mergeStateValues = (flatState, initialState = {}) => {
 // Lays two or more partial states over each other, namespace by namespace and key by key: later ones win. Use it for the
 // state a visitor saved plus the state a server sent, before passing the result as `initialState`.
 export const mergeInitialState = (...partialStates) => {
-  const merged = {};
+  // A namespace named "__proto__" (state parsed from a document or a request) is a key like any other, not the object's prototype.
+  const merged = Object.create(null);
   for (const partial of partialStates) {
     for (const [namespace, values] of Object.entries(partial ?? {})) merged[namespace] = { ...merged[namespace], ...values };
   }
-  return merged;
+  return { ...merged };
 };
 
 // A flat table of qualified keys as nested { namespace: { key: value } }. Every namespace is present, even without keys.

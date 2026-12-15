@@ -74,3 +74,30 @@ test('a second build in the same process evaluates an edited view.js again', asy
     assert.match(readFileSync(join(project, '.agent-ui/index/spec.js'), 'utf8'), /"children":"edited"/);
   });
 });
+
+test('a production build ships a spec and a shell whose text quotes the bundler\'s import marker, and the browser bundle keeps the text as written', async () => {
+  const { build: buildSite } = await import('../build/build.mjs');
+  const { copyFixture } = await import('./copy-fixture.mjs');
+  const project = copyFixture('shell-site');
+  try {
+    // The text a page about the bundler would show: "⟦module:" in a string of the page's spec and of the shell's content.
+    const marker = '\u27e6module:x.js\u27e7';
+    for (const [file, from, to] of [
+      ['pages/view.js', "li(null, item('title'))", `li(null, item('title'))), p({ id: 'marker' }, '${marker}'`],
+      ['shared/shell-view.js', "'The end'", `'${marker}'`],
+    ]) {
+      const path = join(project.root, file);
+      writeFileSync(path, readFileSync(path, 'utf8').replace(from, to).replace("import { each, item, li, ul }", "import { each, item, li, p, ul }"));
+    }
+    const { chunks } = buildSite({ ...(await loadConfig({ root: project.root })), projectRoot: project.root, outDir: 'dist' });
+    const pageChunk = Object.values(chunks).find((chunk) => chunk.modules.some((module) => module.endsWith('index/spec.js')));
+    const shellChunk = Object.values(chunks).find((chunk) => chunk.modules.some((module) => module.endsWith('shells/main.js')));
+    for (const chunk of [pageChunk, shellChunk]) {
+      const text = readFileSync(join(project.root, 'dist', chunk.javascript), 'utf8');
+      assert.ok(text.includes('\\u27e6module:x.js'), `${chunk.javascript} keeps the text, with the bracket escaped`);
+      assert.ok(!text.includes(marker), `${chunk.javascript} holds no raw marker`);
+    }
+  } finally {
+    project.cleanup();
+  }
+});

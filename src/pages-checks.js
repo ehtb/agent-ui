@@ -2,12 +2,13 @@
 // URL and the fix. Production builds replace this module with a stub whose function does nothing
 // (build/stubs/pages-checks-omitted.js), the same way as src/spec-checks.js: a shipped app was checked in development and
 // does not carry the messages.
-import { didYouMean, fail } from './messages.js';
+import { didYouMean, fail, problem } from './messages.js';
 import { IDENTIFIER, NAMESPACE_KEYS, RESERVED_NAMESPACE } from './namespaces.js';
 import { isBinding, isPlainObject } from './spec-core.js';
 import { APP_ELEMENT_ID } from './hydrate.js';
 import { compileUrlPattern } from './url-pattern.js';
-import { DYNAMIC_HEAD_TAGS, withHead } from './head.js';
+import { DYNAMIC_HEAD_TAGS } from './head-apply.js';
+import { withHead } from './head.js';
 import { isReservedAttribute } from './grammar.js';
 import { ATTRIBUTE_NAME, BODY_TAGS, DATA_SCRIPT_TYPES, HEAD_KEYS, HEAD_TAGS, VOID_HEAD_TAGS } from './head-document.js';
 
@@ -189,4 +190,26 @@ export const checkPage = (page, { path, view, layout, pending, spec, shell: shel
   if (pending !== undefined && page.ready === undefined) fail(where, '"pending" is given but "ready" is not', 'Add `ready: (state) => boolean` to page.js: it says when to stop showing the pending view');
   if (page.ready !== undefined && typeof page.ready !== 'function') fail(where, '"ready" must be a function (state) => boolean', 'Write `ready: (state) => state.items.status === \'ready\'`');
   if (page.status !== undefined && typeof page.status !== 'function') fail(where, '"status" must be a function (state) => HTTP status number', 'Write `status: (state) => (found ? 200 : 404)`');
+};
+
+// A page plugin is a factory, (environment) => plugin (src/pages.js, installPagePlugin).
+const PLUGIN_FIX = 'A page lists plugin factories, (environment) => plugin, for example plugins: [withResources]; the plugin itself (follow, moves, resources(fetchFunction)) belongs in app({ plugins })';
+const pluginName = (plugin) => (typeof plugin?.name === 'string' && plugin.name ? ` ("${plugin.name}")` : '');
+
+export const checkPagePlugin = (path, index, plugin) => {
+  if (typeof plugin !== 'function') fail(`page "${path}"`, `plugins[${index}] is ${typeof plugin}, not a function`, PLUGIN_FIX);
+};
+
+export const checkInstalledPagePlugin = (path, index, plugin, installed) => {
+  if (typeof installed !== 'function') {
+    fail(`page "${path}"`, `plugins[${index}]${pluginName(plugin)} returned ${installed === undefined ? 'nothing' : typeof installed}, not a plugin`, PLUGIN_FIX);
+  }
+};
+
+// What a factory threw, said with the page and the fix (the thrown value is its cause). The stub gives back what was thrown.
+// A plugin may throw anything, a string included: the message must name what was thrown, not "undefined".
+export const pagePluginError = (path, index, plugin, error) => {
+  const wrapped = new Error(problem(`page "${path}"`, `plugins[${index}]${pluginName(plugin)} threw ${error?.message ?? String(error)}`, PLUGIN_FIX));
+  wrapped.cause = error;
+  return wrapped;
 };
