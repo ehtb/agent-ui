@@ -29,6 +29,7 @@ Nothing is removed. Check these when you upgrade:
 
 ### Fixed
 
+- `@ehtb/agent-ui/testing/browser.mjs` waits up to 30 seconds for Chrome to start, not 10, and reads its port from Chrome's output as well as from the profile, so a slow CI runner no longer fails the browser tests; when Chrome does not start, the error says whether it exited.
 - A derived value read by two others that depend on each other is no longer computed from a stale value (diamond dependencies).
 - A keyed list reorder moves the fewest rows (one move for one moved row), and keys `1` and `"1"` count as the same key.
 - A `select` keeps its bound value when its options arrive later.
