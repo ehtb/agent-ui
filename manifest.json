@@ -1,5 +1,107 @@
 {
   "pages": {
+    "cookbook": {
+      "html": "cookbook.html",
+      "entryChunk": "cookbook",
+      "chunksLoadedAtStartup": [
+        "agent-ui",
+        "agent-ui-36e2f97a",
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52",
+        "cookbook"
+      ],
+      "lazyChunks": [
+        "devtools"
+      ],
+      "stylesheets": [
+        "/agent-ui/assets/shared-be590f52.c5affc0d.css"
+      ],
+      "stylesheetsSize": {
+        "bytes": 31861,
+        "gzipBytes": 6392
+      },
+      "startupSize": {
+        "bytes": 146499,
+        "gzipBytes": 34842
+      }
+    },
+    "docs": {
+      "html": "docs.html",
+      "entryChunk": "docs",
+      "chunksLoadedAtStartup": [
+        "agent-ui",
+        "agent-ui-36e2f97a",
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52",
+        "docs"
+      ],
+      "lazyChunks": [
+        "devtools"
+      ],
+      "stylesheets": [
+        "/agent-ui/assets/shared-be590f52.c5affc0d.css"
+      ],
+      "stylesheetsSize": {
+        "bytes": 31861,
+        "gzipBytes": 6392
+      },
+      "startupSize": {
+        "bytes": 135315,
+        "gzipBytes": 32844
+      }
+    },
+    "examples": {
+      "html": "examples.html",
+      "entryChunk": "examples",
+      "chunksLoadedAtStartup": [
+        "agent-ui",
+        "agent-ui-36e2f97a",
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52",
+        "examples"
+      ],
+      "lazyChunks": [
+        "devtools"
+      ],
+      "stylesheets": [
+        "/agent-ui/assets/shared-be590f52.c5affc0d.css"
+      ],
+      "stylesheetsSize": {
+        "bytes": 31861,
+        "gzipBytes": 6392
+      },
+      "startupSize": {
+        "bytes": 140283,
+        "gzipBytes": 34112
+      }
+    },
+    "index": {
+      "html": "index.html",
+      "entryChunk": "index",
+      "chunksLoadedAtStartup": [
+        "shared-be590f52",
+        "agent-ui",
+        "agent-ui-be590f52",
+        "index"
+      ],
+      "lazyChunks": [
+        "devtools"
+      ],
+      "stylesheets": [
+        "/agent-ui/assets/shared-be590f52.c5affc0d.css"
+      ],
+      "stylesheetsSize": {
+        "bytes": 31861,
+        "gzipBytes": 6392
+      },
+      "startupSize": {
+        "bytes": 119382,
+        "gzipBytes": 28830
+      }
+    },
     "cookbook-async-list": {
       "html": "cookbook-async-list.html",
       "entryChunk": "cookbook-async-list",
@@ -22,8 +124,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 151835,
-        "gzipBytes": 36799
+        "bytes": 142768,
+        "gzipBytes": 33489
       }
     },
     "cookbook-browser-only-plugin": {
@@ -48,8 +150,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 144612,
-        "gzipBytes": 36116
+        "bytes": 135463,
+        "gzipBytes": 32783
       }
     },
     "cookbook-combobox": {
@@ -74,8 +176,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 145721,
-        "gzipBytes": 36044
+        "bytes": 136572,
+        "gzipBytes": 32712
       }
     },
     "cookbook-drag-reorder": {
@@ -100,8 +202,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 155765,
-        "gzipBytes": 37788
+        "bytes": 146616,
+        "gzipBytes": 34455
       }
     },
     "cookbook-draw-into-element": {
@@ -126,8 +228,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 144273,
-        "gzipBytes": 36267
+        "bytes": 135124,
+        "gzipBytes": 32935
       }
     },
     "cookbook-form-validation": {
@@ -152,8 +254,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 143597,
-        "gzipBytes": 35957
+        "bytes": 134448,
+        "gzipBytes": 32625
       }
     },
     "cookbook-format-values": {
@@ -178,8 +280,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 141956,
-        "gzipBytes": 35891
+        "bytes": 132807,
+        "gzipBytes": 32558
       }
     },
     "cookbook-list-edit": {
@@ -204,8 +306,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 148228,
-        "gzipBytes": 36369
+        "bytes": 139079,
+        "gzipBytes": 33037
       }
     },
     "cookbook-modal": {
@@ -230,8 +332,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 151287,
-        "gzipBytes": 37097
+        "bytes": 142138,
+        "gzipBytes": 33765
       }
     },
     "cookbook-nested-rows": {
@@ -256,34 +358,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 141238,
-        "gzipBytes": 35701
-      }
-    },
-    "cookbook": {
-      "html": "cookbook.html",
-      "entryChunk": "cookbook",
-      "chunksLoadedAtStartup": [
-        "agent-ui",
-        "agent-ui-36e2f97a",
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52",
-        "cookbook"
-      ],
-      "lazyChunks": [
-        "devtools"
-      ],
-      "stylesheets": [
-        "/agent-ui/assets/shared-be590f52.c5affc0d.css"
-      ],
-      "stylesheetsSize": {
-        "bytes": 31861,
-        "gzipBytes": 6392
-      },
-      "startupSize": {
-        "bytes": 155693,
-        "gzipBytes": 38183
+        "bytes": 132089,
+        "gzipBytes": 32369
       }
     },
     "cookbook-row-state": {
@@ -308,8 +384,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 141769,
-        "gzipBytes": 35752
+        "bytes": 132620,
+        "gzipBytes": 32420
       }
     },
     "cookbook-server-hooks": {
@@ -334,8 +410,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 150165,
-        "gzipBytes": 37012
+        "bytes": 141016,
+        "gzipBytes": 33678
       }
     },
     "cookbook-soft-shell": {
@@ -360,8 +436,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 149408,
-        "gzipBytes": 36047
+        "bytes": 140259,
+        "gzipBytes": 32714
       }
     },
     "cookbook-svg-chart": {
@@ -386,8 +462,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 149683,
-        "gzipBytes": 36954
+        "bytes": 140534,
+        "gzipBytes": 33623
       }
     },
     "cookbook-svg-icons": {
@@ -412,8 +488,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 146943,
-        "gzipBytes": 36629
+        "bytes": 137794,
+        "gzipBytes": 33298
       }
     },
     "cookbook-url-query": {
@@ -438,8 +514,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 146853,
-        "gzipBytes": 36349
+        "bytes": 137704,
+        "gzipBytes": 33016
       }
     },
     "docs-agent-rules": {
@@ -465,8 +541,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 194467,
-        "gzipBytes": 46454
+        "bytes": 185318,
+        "gzipBytes": 43120
       }
     },
     "docs-api": {
@@ -492,8 +568,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 604693,
-        "gzipBytes": 118977
+        "bytes": 604046,
+        "gzipBytes": 117283
       }
     },
     "docs-build": {
@@ -519,8 +595,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 292833,
-        "gzipBytes": 66377
+        "bytes": 290118,
+        "gzipBytes": 64220
       }
     },
     "docs-changelog": {
@@ -546,8 +622,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 204543,
-        "gzipBytes": 48889
+        "bytes": 212847,
+        "gzipBytes": 48805
       }
     },
     "docs-converting": {
@@ -573,8 +649,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 171270,
-        "gzipBytes": 42015
+        "bytes": 162121,
+        "gzipBytes": 38682
       }
     },
     "docs-design": {
@@ -600,8 +676,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 239230,
-        "gzipBytes": 61855
+        "bytes": 231287,
+        "gzipBytes": 58704
       }
     },
     "docs-guide": {
@@ -627,8 +703,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 227976,
-        "gzipBytes": 53431
+        "bytes": 219108,
+        "gzipBytes": 50141
       }
     },
     "docs-overview": {
@@ -654,34 +730,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 163724,
-        "gzipBytes": 40419
-      }
-    },
-    "docs": {
-      "html": "docs.html",
-      "entryChunk": "docs",
-      "chunksLoadedAtStartup": [
-        "agent-ui",
-        "agent-ui-36e2f97a",
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52",
-        "docs"
-      ],
-      "lazyChunks": [
-        "devtools"
-      ],
-      "stylesheets": [
-        "/agent-ui/assets/shared-be590f52.c5affc0d.css"
-      ],
-      "stylesheetsSize": {
-        "bytes": 31861,
-        "gzipBytes": 6392
-      },
-      "startupSize": {
-        "bytes": 144464,
-        "gzipBytes": 36173
+        "bytes": 154575,
+        "gzipBytes": 37085
       }
     },
     "docs-releasing": {
@@ -707,58 +757,8 @@
         "gzipBytes": 6392
       },
       "startupSize": {
-        "bytes": 147328,
-        "gzipBytes": 37923
-      }
-    },
-    "examples": {
-      "html": "examples.html",
-      "entryChunk": "examples",
-      "chunksLoadedAtStartup": [
-        "agent-ui",
-        "agent-ui-36e2f97a",
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52",
-        "examples"
-      ],
-      "lazyChunks": [
-        "devtools"
-      ],
-      "stylesheets": [
-        "/agent-ui/assets/shared-be590f52.c5affc0d.css"
-      ],
-      "stylesheetsSize": {
-        "bytes": 31861,
-        "gzipBytes": 6392
-      },
-      "startupSize": {
-        "bytes": 149432,
-        "gzipBytes": 37446
-      }
-    },
-    "index": {
-      "html": "index.html",
-      "entryChunk": "index",
-      "chunksLoadedAtStartup": [
-        "shared-be590f52",
-        "agent-ui",
-        "agent-ui-be590f52",
-        "index"
-      ],
-      "lazyChunks": [
-        "devtools"
-      ],
-      "stylesheets": [
-        "/agent-ui/assets/shared-be590f52.c5affc0d.css"
-      ],
-      "stylesheetsSize": {
-        "bytes": 31861,
-        "gzipBytes": 6392
-      },
-      "startupSize": {
-        "bytes": 121066,
-        "gzipBytes": 30089
+        "bytes": 138179,
+        "gzipBytes": 34590
       }
     }
   },
@@ -782,11 +782,10 @@
     },
     "agent-ui": {
       "reason": "manual",
-      "javascript": "/agent-ui/assets/agent-ui.0b0cad9b.js",
+      "javascript": "/agent-ui/assets/agent-ui.e0e85614.js",
       "modules": [
         "../src/spec-core.js",
         "../src/validate.js",
-        "../src/messages.js",
         "../src/runtime-checks.js",
         "../src/error-messages.js",
         "../src/errors.js",
@@ -796,16 +795,15 @@
         "../src/ui.js"
       ],
       "moduleSizes": {
-        "../src/spec-core.js": 6640,
+        "../src/spec-core.js": 6918,
         "../src/validate.js": 338,
-        "../src/messages.js": 2327,
-        "../src/runtime-checks.js": 685,
+        "../src/runtime-checks.js": 858,
         "../src/error-messages.js": 537,
         "../src/errors.js": 734,
-        "../src/namespaces.js": 5270,
-        "../src/base-path.js": 2216,
+        "../src/namespaces.js": 5426,
+        "../src/base-path.js": 2602,
         "../src/adopt.js": 8769,
-        "../src/ui.js": 72595
+        "../src/ui.js": 75566
       },
       "loadsEagerly": true,
       "imports": [],
@@ -813,8 +811,8 @@
         "devtools"
       ],
       "size": {
-        "bytes": 55908,
-        "gzipBytes": 15311
+        "bytes": 55160,
+        "gzipBytes": 14515
       }
     },
     "shared-be590f52": {
@@ -846,12 +844,14 @@
     },
     "agent-ui-36e2f97a": {
       "reason": "framework modules used by cookbook, cookbook-async-list, cookbook-browser-only-plugin, cookbook-combobox, cookbook-drag-reorder, cookbook-draw-into-element, cookbook-form-validation, cookbook-format-values, cookbook-list-edit, cookbook-modal, cookbook-nested-rows, cookbook-row-state, cookbook-server-hooks, cookbook-soft-shell, cookbook-svg-chart, cookbook-svg-icons, cookbook-url-query, docs, docs-agent-rules, docs-api, docs-build, docs-changelog, docs-converting, docs-design, docs-guide, docs-overview, docs-releasing, examples",
-      "javascript": "/agent-ui/assets/agent-ui-36e2f97a.cf658feb.js",
+      "javascript": "/agent-ui/assets/agent-ui-36e2f97a.19cb632d.js",
       "modules": [
+        "../src/resources-checks.js",
         "../src/resources.js"
       ],
       "moduleSizes": {
-        "../src/resources.js": 20230
+        "../src/resources-checks.js": 346,
+        "../src/resources.js": 12624
       },
       "loadsEagerly": true,
       "imports": [
@@ -859,23 +859,23 @@
       ],
       "lazyImports": [],
       "size": {
-        "bytes": 12983,
-        "gzipBytes": 3877
+        "bytes": 5518,
+        "gzipBytes": 1803
       }
     },
     "shared-36e2f97a": {
       "reason": "shared by cookbook, cookbook-async-list, cookbook-browser-only-plugin, cookbook-combobox, cookbook-drag-reorder, cookbook-draw-into-element, cookbook-form-validation, cookbook-format-values, cookbook-list-edit, cookbook-modal, cookbook-nested-rows, cookbook-row-state, cookbook-server-hooks, cookbook-soft-shell, cookbook-svg-chart, cookbook-svg-icons, cookbook-url-query, docs, docs-agent-rules, docs-api, docs-build, docs-changelog, docs-converting, docs-design, docs-guide, docs-overview, docs-releasing, examples (with the smaller shared code of cookbook-async-list, cookbook-browser-only-plugin, cookbook-combobox, cookbook-drag-reorder, cookbook-draw-into-element, cookbook-form-validation, cookbook-format-values, cookbook-list-edit, cookbook-modal, cookbook-nested-rows, cookbook-row-state, cookbook-server-hooks, cookbook-soft-shell, cookbook-svg-chart, cookbook-svg-icons, cookbook-url-query)",
-      "javascript": "/agent-ui/assets/shared-36e2f97a.d5717802.js",
+      "javascript": "/agent-ui/assets/shared-36e2f97a.6aff7c55.js",
       "modules": [
-        "generated/cookbook-meta.js",
         "lib/search.js",
         "lib/docs-page.js",
+        "generated/cookbook-meta.js",
         "lib/recipe-page.js"
       ],
       "moduleSizes": {
-        "generated/cookbook-meta.js": 2849,
         "lib/search.js": 3081,
         "lib/docs-page.js": 816,
+        "generated/cookbook-meta.js": 2849,
         "lib/recipe-page.js": 403
       },
       "loadsEagerly": true,
@@ -890,9 +890,10 @@
     },
     "agent-ui-be590f52": {
       "reason": "framework modules used by cookbook, cookbook-async-list, cookbook-browser-only-plugin, cookbook-combobox, cookbook-drag-reorder, cookbook-draw-into-element, cookbook-form-validation, cookbook-format-values, cookbook-list-edit, cookbook-modal, cookbook-nested-rows, cookbook-row-state, cookbook-server-hooks, cookbook-soft-shell, cookbook-svg-chart, cookbook-svg-icons, cookbook-url-query, docs, docs-agent-rules, docs-api, docs-build, docs-changelog, docs-converting, docs-design, docs-guide, docs-overview, docs-releasing, examples, index",
-      "javascript": "/agent-ui/assets/agent-ui-be590f52.1c5a926b.js",
+      "javascript": "/agent-ui/assets/agent-ui-be590f52.654bdb2a.js",
       "modules": [
         "../src/hydrate.js",
+        "../src/url-pattern-checks.js",
         "../src/url-pattern.js",
         "../src/pages-checks.js",
         "../src/hot.js",
@@ -900,12 +901,13 @@
         "../src/pages.js"
       ],
       "moduleSizes": {
-        "../src/hydrate.js": 2778,
-        "../src/url-pattern.js": 5804,
-        "../src/pages-checks.js": 315,
+        "../src/hydrate.js": 2859,
+        "../src/url-pattern-checks.js": 320,
+        "../src/url-pattern.js": 5470,
+        "../src/pages-checks.js": 455,
         "../src/hot.js": 215,
         "../src/pages-server.js": 343,
-        "../src/pages.js": 18201
+        "../src/pages.js": 17591
       },
       "loadsEagerly": true,
       "imports": [
@@ -913,263 +915,13 @@
       ],
       "lazyImports": [],
       "size": {
-        "bytes": 12305,
-        "gzipBytes": 4122
-      }
-    },
-    "cookbook-async-list": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-async-list.57a1ed57.js",
-      "modules": [
-        ".agent-ui/cookbook-async-list/spec.js",
-        "pages/cookbook/async-list/page.js",
-        ".agent-ui/cookbook-async-list/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-async-list/spec.js": 31559,
-        "pages/cookbook/async-list/page.js": 141,
-        ".agent-ui/cookbook-async-list/main.js": 323
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 32107,
-        "gzipBytes": 4734
-      }
-    },
-    "cookbook-browser-only-plugin": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-browser-only-plugin.15835ef8.js",
-      "modules": [
-        ".agent-ui/cookbook-browser-only-plugin/spec.js",
-        "pages/cookbook/browser-only-plugin/page.js",
-        ".agent-ui/cookbook-browser-only-plugin/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-browser-only-plugin/spec.js": 24191,
-        "pages/cookbook/browser-only-plugin/page.js": 150,
-        ".agent-ui/cookbook-browser-only-plugin/main.js": 359
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 24884,
-        "gzipBytes": 4051
-      }
-    },
-    "cookbook-combobox": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-combobox.f9719523.js",
-      "modules": [
-        ".agent-ui/cookbook-combobox/spec.js",
-        "pages/cookbook/combobox/page.js",
-        ".agent-ui/cookbook-combobox/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-combobox/spec.js": 25377,
-        "pages/cookbook/combobox/page.js": 139,
-        ".agent-ui/cookbook-combobox/main.js": 315
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 25993,
-        "gzipBytes": 3979
-      }
-    },
-    "cookbook-drag-reorder": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-drag-reorder.8e4c4a80.js",
-      "modules": [
-        ".agent-ui/cookbook-drag-reorder/spec.js",
-        "pages/cookbook/drag-reorder/page.js",
-        ".agent-ui/cookbook-drag-reorder/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-drag-reorder/spec.js": 35393,
-        "pages/cookbook/drag-reorder/page.js": 143,
-        ".agent-ui/cookbook-drag-reorder/main.js": 331
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 36037,
-        "gzipBytes": 5723
-      }
-    },
-    "cookbook-draw-into-element": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-draw-into-element.b2a2d777.js",
-      "modules": [
-        ".agent-ui/cookbook-draw-into-element/spec.js",
-        "pages/cookbook/draw-into-element/page.js",
-        ".agent-ui/cookbook-draw-into-element/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-draw-into-element/spec.js": 23866,
-        "pages/cookbook/draw-into-element/page.js": 148,
-        ".agent-ui/cookbook-draw-into-element/main.js": 351
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 24545,
-        "gzipBytes": 4202
-      }
-    },
-    "cookbook-form-validation": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-form-validation.fc58f17d.js",
-      "modules": [
-        ".agent-ui/cookbook-form-validation/spec.js",
-        "pages/cookbook/form-validation/page.js",
-        ".agent-ui/cookbook-form-validation/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-form-validation/spec.js": 23204,
-        "pages/cookbook/form-validation/page.js": 146,
-        ".agent-ui/cookbook-form-validation/main.js": 343
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 23869,
-        "gzipBytes": 3892
-      }
-    },
-    "cookbook-format-values": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-format-values.0707d3f6.js",
-      "modules": [
-        ".agent-ui/cookbook-format-values/spec.js",
-        "pages/cookbook/format-values/page.js",
-        ".agent-ui/cookbook-format-values/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-format-values/spec.js": 21577,
-        "pages/cookbook/format-values/page.js": 144,
-        ".agent-ui/cookbook-format-values/main.js": 335
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 22228,
-        "gzipBytes": 3826
-      }
-    },
-    "cookbook-list-edit": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-list-edit.70fe2cdc.js",
-      "modules": [
-        ".agent-ui/cookbook-list-edit/spec.js",
-        "pages/cookbook/list-edit/page.js",
-        ".agent-ui/cookbook-list-edit/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-list-edit/spec.js": 27877,
-        "pages/cookbook/list-edit/page.js": 140,
-        ".agent-ui/cookbook-list-edit/main.js": 319
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 28500,
-        "gzipBytes": 4304
-      }
-    },
-    "cookbook-modal": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-modal.adadddf9.js",
-      "modules": [
-        ".agent-ui/cookbook-modal/spec.js",
-        "pages/cookbook/modal/page.js",
-        ".agent-ui/cookbook-modal/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-modal/spec.js": 30964,
-        "pages/cookbook/modal/page.js": 136,
-        ".agent-ui/cookbook-modal/main.js": 303
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 31559,
-        "gzipBytes": 5032
-      }
-    },
-    "cookbook-nested-rows": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-nested-rows.00a34c2f.js",
-      "modules": [
-        ".agent-ui/cookbook-nested-rows/spec.js",
-        "pages/cookbook/nested-rows/page.js",
-        ".agent-ui/cookbook-nested-rows/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-nested-rows/spec.js": 20873,
-        "pages/cookbook/nested-rows/page.js": 142,
-        ".agent-ui/cookbook-nested-rows/main.js": 327
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 21510,
-        "gzipBytes": 3636
+        "bytes": 11369,
+        "gzipBytes": 3662
       }
     },
     "cookbook": {
       "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook.195a7aa5.js",
+      "javascript": "/agent-ui/assets/cookbook.a8bd3634.js",
       "modules": [
         ".agent-ui/cookbook/spec.js",
         "pages/cookbook/page.js",
@@ -1188,384 +940,13 @@
       ],
       "lazyImports": [],
       "size": {
-        "bytes": 35965,
-        "gzipBytes": 6118
-      }
-    },
-    "cookbook-row-state": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-row-state.b81739f6.js",
-      "modules": [
-        ".agent-ui/cookbook-row-state/spec.js",
-        "pages/cookbook/row-state/page.js",
-        ".agent-ui/cookbook-row-state/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-row-state/spec.js": 21418,
-        "pages/cookbook/row-state/page.js": 140,
-        ".agent-ui/cookbook-row-state/main.js": 319
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 22041,
-        "gzipBytes": 3687
-      }
-    },
-    "cookbook-server-hooks": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-server-hooks.93176697.js",
-      "modules": [
-        ".agent-ui/cookbook-server-hooks/spec.js",
-        "pages/cookbook/server-hooks/page.js",
-        ".agent-ui/cookbook-server-hooks/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-server-hooks/spec.js": 29793,
-        "pages/cookbook/server-hooks/page.js": 143,
-        ".agent-ui/cookbook-server-hooks/main.js": 331
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 30437,
-        "gzipBytes": 4947
-      }
-    },
-    "cookbook-soft-shell": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-soft-shell.f3eeb59b.js",
-      "modules": [
-        ".agent-ui/cookbook-soft-shell/spec.js",
-        "pages/cookbook/soft-shell/page.js",
-        ".agent-ui/cookbook-soft-shell/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-soft-shell/spec.js": 29050,
-        "pages/cookbook/soft-shell/page.js": 141,
-        ".agent-ui/cookbook-soft-shell/main.js": 323
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 29680,
-        "gzipBytes": 3982
-      }
-    },
-    "cookbook-svg-chart": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-svg-chart.814254dd.js",
-      "modules": [
-        ".agent-ui/cookbook-svg-chart/spec.js",
-        "pages/cookbook/svg-chart/page.js",
-        ".agent-ui/cookbook-svg-chart/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-svg-chart/spec.js": 29332,
-        "pages/cookbook/svg-chart/page.js": 140,
-        ".agent-ui/cookbook-svg-chart/main.js": 319
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 29955,
-        "gzipBytes": 4889
-      }
-    },
-    "cookbook-svg-icons": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-svg-icons.69526ca5.js",
-      "modules": [
-        ".agent-ui/cookbook-svg-icons/spec.js",
-        "pages/cookbook/svg-icons/page.js",
-        ".agent-ui/cookbook-svg-icons/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-svg-icons/spec.js": 26592,
-        "pages/cookbook/svg-icons/page.js": 140,
-        ".agent-ui/cookbook-svg-icons/main.js": 319
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 27215,
-        "gzipBytes": 4564
-      }
-    },
-    "cookbook-url-query": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/cookbook-url-query.5565bded.js",
-      "modules": [
-        ".agent-ui/cookbook-url-query/spec.js",
-        "pages/cookbook/url-query/page.js",
-        ".agent-ui/cookbook-url-query/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/cookbook-url-query/spec.js": 26502,
-        "pages/cookbook/url-query/page.js": 140,
-        ".agent-ui/cookbook-url-query/main.js": 319
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 27125,
-        "gzipBytes": 4284
-      }
-    },
-    "shared-e6743a2e": {
-      "reason": "shared by docs-agent-rules, docs-api, docs-build, docs-changelog, docs-converting, docs-design, docs-guide, docs-overview, docs-releasing",
-      "javascript": "/agent-ui/assets/shared-e6743a2e.afb93809.js",
-      "modules": [
-        "lib/docs-meta.js",
-        "lib/doc-page.js"
-      ],
-      "moduleSizes": {
-        "lib/docs-meta.js": 4344,
-        "lib/doc-page.js": 345
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-36e2f97a"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 4124,
-        "gzipBytes": 1401
-      }
-    },
-    "docs-agent-rules": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/docs-agent-rules.fb954aca.js",
-      "modules": [
-        ".agent-ui/docs-agent-rules/spec.js",
-        "pages/docs/agent-rules/page.js",
-        ".agent-ui/docs-agent-rules/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/docs-agent-rules/spec.js": 70006,
-        "pages/docs/agent-rules/page.js": 145,
-        ".agent-ui/docs-agent-rules/main.js": 311
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-e6743a2e",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 70615,
-        "gzipBytes": 12988
-      }
-    },
-    "docs-api": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/docs-api.9c811507.js",
-      "modules": [
-        ".agent-ui/docs-api/spec.js",
-        "pages/docs/api/page.js",
-        ".agent-ui/docs-api/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/docs-api/spec.js": 480288,
-        "pages/docs/api/page.js": 137,
-        ".agent-ui/docs-api/main.js": 279
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-e6743a2e",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 480841,
-        "gzipBytes": 85511
-      }
-    },
-    "docs-build": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/docs-build.05d3b151.js",
-      "modules": [
-        ".agent-ui/docs-build/spec.js",
-        "pages/docs/build/page.js",
-        ".agent-ui/docs-build/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/docs-build/spec.js": 168414,
-        "pages/docs/build/page.js": 139,
-        ".agent-ui/docs-build/main.js": 287
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-e6743a2e",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 168981,
-        "gzipBytes": 32911
-      }
-    },
-    "docs-changelog": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/docs-changelog.3b06e9bb.js",
-      "modules": [
-        ".agent-ui/docs-changelog/spec.js",
-        "pages/docs/changelog/page.js",
-        ".agent-ui/docs-changelog/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/docs-changelog/spec.js": 80096,
-        "pages/docs/changelog/page.js": 143,
-        ".agent-ui/docs-changelog/main.js": 303
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-e6743a2e",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 80691,
-        "gzipBytes": 15423
-      }
-    },
-    "docs-converting": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/docs-converting.1e4a8afd.js",
-      "modules": [
-        ".agent-ui/docs-converting/spec.js",
-        "pages/docs/converting/page.js",
-        ".agent-ui/docs-converting/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/docs-converting/spec.js": 46816,
-        "pages/docs/converting/page.js": 144,
-        ".agent-ui/docs-converting/main.js": 307
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-e6743a2e",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 47418,
-        "gzipBytes": 8549
-      }
-    },
-    "docs-design": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/docs-design.5d1f03dc.js",
-      "modules": [
-        ".agent-ui/docs-design/spec.js",
-        "pages/docs/design/page.js",
-        ".agent-ui/docs-design/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/docs-design/spec.js": 114804,
-        "pages/docs/design/page.js": 140,
-        ".agent-ui/docs-design/main.js": 291
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-e6743a2e",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 115378,
-        "gzipBytes": 28389
-      }
-    },
-    "docs-guide": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/docs-guide.d5c11010.js",
-      "modules": [
-        ".agent-ui/docs-guide/spec.js",
-        "pages/docs/guide/page.js",
-        ".agent-ui/docs-guide/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/docs-guide/spec.js": 103557,
-        "pages/docs/guide/page.js": 139,
-        ".agent-ui/docs-guide/main.js": 287
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-e6743a2e",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 104124,
-        "gzipBytes": 19965
-      }
-    },
-    "docs-overview": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/docs-overview.2a2be08e.js",
-      "modules": [
-        ".agent-ui/docs-overview/spec.js",
-        "pages/docs/overview/page.js",
-        ".agent-ui/docs-overview/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/docs-overview/spec.js": 39284,
-        "pages/docs/overview/page.js": 142,
-        ".agent-ui/docs-overview/main.js": 299
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-e6743a2e",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 39872,
-        "gzipBytes": 6953
+        "bytes": 35920,
+        "gzipBytes": 6107
       }
     },
     "docs": {
       "reason": "entry",
-      "javascript": "/agent-ui/assets/docs.1c4932da.js",
+      "javascript": "/agent-ui/assets/docs.8c29e783.js",
       "modules": [
         ".agent-ui/docs/spec.js",
         "pages/docs/page.js",
@@ -1585,37 +966,12 @@
       "lazyImports": [],
       "size": {
         "bytes": 24736,
-        "gzipBytes": 4108
-      }
-    },
-    "docs-releasing": {
-      "reason": "entry",
-      "javascript": "/agent-ui/assets/docs-releasing.4e97a0a5.js",
-      "modules": [
-        ".agent-ui/docs-releasing/spec.js",
-        "pages/docs/releasing/page.js",
-        ".agent-ui/docs-releasing/main.js"
-      ],
-      "moduleSizes": {
-        ".agent-ui/docs-releasing/spec.js": 22881,
-        "pages/docs/releasing/page.js": 143,
-        ".agent-ui/docs-releasing/main.js": 303
-      },
-      "loadsEagerly": true,
-      "imports": [
-        "shared-e6743a2e",
-        "shared-be590f52",
-        "agent-ui-be590f52"
-      ],
-      "lazyImports": [],
-      "size": {
-        "bytes": 23476,
-        "gzipBytes": 4457
+        "gzipBytes": 4109
       }
     },
     "examples": {
       "reason": "entry",
-      "javascript": "/agent-ui/assets/examples.79662acd.js",
+      "javascript": "/agent-ui/assets/examples.72f5f604.js",
       "modules": [
         ".agent-ui/examples/spec.js",
         "pages/examples/page.js",
@@ -1635,12 +991,12 @@
       "lazyImports": [],
       "size": {
         "bytes": 29704,
-        "gzipBytes": 5381
+        "gzipBytes": 5377
       }
     },
     "index": {
       "reason": "entry",
-      "javascript": "/agent-ui/assets/index.0c16a547.js",
+      "javascript": "/agent-ui/assets/index.646d422b.js",
       "modules": [
         ".agent-ui/index/spec.js",
         "pages/page.js",
@@ -1659,7 +1015,653 @@
       "lazyImports": [],
       "size": {
         "bytes": 20865,
-        "gzipBytes": 4167
+        "gzipBytes": 4164
+      }
+    },
+    "cookbook-async-list": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-async-list.4c5492e0.js",
+      "modules": [
+        ".agent-ui/cookbook-async-list/spec.js",
+        "pages/cookbook/async-list/page.js",
+        ".agent-ui/cookbook-async-list/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-async-list/spec.js": 31559,
+        "pages/cookbook/async-list/page.js": 141,
+        ".agent-ui/cookbook-async-list/main.js": 323
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 32189,
+        "gzipBytes": 4754
+      }
+    },
+    "cookbook-browser-only-plugin": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-browser-only-plugin.f461371c.js",
+      "modules": [
+        ".agent-ui/cookbook-browser-only-plugin/spec.js",
+        "pages/cookbook/browser-only-plugin/page.js",
+        ".agent-ui/cookbook-browser-only-plugin/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-browser-only-plugin/spec.js": 24191,
+        "pages/cookbook/browser-only-plugin/page.js": 150,
+        ".agent-ui/cookbook-browser-only-plugin/main.js": 359
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 24884,
+        "gzipBytes": 4048
+      }
+    },
+    "cookbook-combobox": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-combobox.5f1a17e2.js",
+      "modules": [
+        ".agent-ui/cookbook-combobox/spec.js",
+        "pages/cookbook/combobox/page.js",
+        ".agent-ui/cookbook-combobox/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-combobox/spec.js": 25377,
+        "pages/cookbook/combobox/page.js": 139,
+        ".agent-ui/cookbook-combobox/main.js": 315
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 25993,
+        "gzipBytes": 3977
+      }
+    },
+    "cookbook-drag-reorder": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-drag-reorder.a9fbd1b0.js",
+      "modules": [
+        ".agent-ui/cookbook-drag-reorder/spec.js",
+        "pages/cookbook/drag-reorder/page.js",
+        ".agent-ui/cookbook-drag-reorder/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-drag-reorder/spec.js": 35393,
+        "pages/cookbook/drag-reorder/page.js": 143,
+        ".agent-ui/cookbook-drag-reorder/main.js": 331
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 36037,
+        "gzipBytes": 5720
+      }
+    },
+    "cookbook-draw-into-element": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-draw-into-element.9a6fa24f.js",
+      "modules": [
+        ".agent-ui/cookbook-draw-into-element/spec.js",
+        "pages/cookbook/draw-into-element/page.js",
+        ".agent-ui/cookbook-draw-into-element/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-draw-into-element/spec.js": 23866,
+        "pages/cookbook/draw-into-element/page.js": 148,
+        ".agent-ui/cookbook-draw-into-element/main.js": 351
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 24545,
+        "gzipBytes": 4200
+      }
+    },
+    "cookbook-form-validation": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-form-validation.3b4b82b7.js",
+      "modules": [
+        ".agent-ui/cookbook-form-validation/spec.js",
+        "pages/cookbook/form-validation/page.js",
+        ".agent-ui/cookbook-form-validation/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-form-validation/spec.js": 23204,
+        "pages/cookbook/form-validation/page.js": 146,
+        ".agent-ui/cookbook-form-validation/main.js": 343
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 23869,
+        "gzipBytes": 3890
+      }
+    },
+    "cookbook-format-values": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-format-values.0c536732.js",
+      "modules": [
+        ".agent-ui/cookbook-format-values/spec.js",
+        "pages/cookbook/format-values/page.js",
+        ".agent-ui/cookbook-format-values/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-format-values/spec.js": 21577,
+        "pages/cookbook/format-values/page.js": 144,
+        ".agent-ui/cookbook-format-values/main.js": 335
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 22228,
+        "gzipBytes": 3823
+      }
+    },
+    "cookbook-list-edit": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-list-edit.5b0dd1f6.js",
+      "modules": [
+        ".agent-ui/cookbook-list-edit/spec.js",
+        "pages/cookbook/list-edit/page.js",
+        ".agent-ui/cookbook-list-edit/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-list-edit/spec.js": 27877,
+        "pages/cookbook/list-edit/page.js": 140,
+        ".agent-ui/cookbook-list-edit/main.js": 319
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 28500,
+        "gzipBytes": 4302
+      }
+    },
+    "cookbook-modal": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-modal.a635794a.js",
+      "modules": [
+        ".agent-ui/cookbook-modal/spec.js",
+        "pages/cookbook/modal/page.js",
+        ".agent-ui/cookbook-modal/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-modal/spec.js": 30964,
+        "pages/cookbook/modal/page.js": 136,
+        ".agent-ui/cookbook-modal/main.js": 303
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 31559,
+        "gzipBytes": 5030
+      }
+    },
+    "cookbook-nested-rows": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-nested-rows.3d65e894.js",
+      "modules": [
+        ".agent-ui/cookbook-nested-rows/spec.js",
+        "pages/cookbook/nested-rows/page.js",
+        ".agent-ui/cookbook-nested-rows/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-nested-rows/spec.js": 20873,
+        "pages/cookbook/nested-rows/page.js": 142,
+        ".agent-ui/cookbook-nested-rows/main.js": 327
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 21510,
+        "gzipBytes": 3634
+      }
+    },
+    "cookbook-row-state": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-row-state.f7ec79db.js",
+      "modules": [
+        ".agent-ui/cookbook-row-state/spec.js",
+        "pages/cookbook/row-state/page.js",
+        ".agent-ui/cookbook-row-state/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-row-state/spec.js": 21418,
+        "pages/cookbook/row-state/page.js": 140,
+        ".agent-ui/cookbook-row-state/main.js": 319
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 22041,
+        "gzipBytes": 3685
+      }
+    },
+    "cookbook-server-hooks": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-server-hooks.f95b5046.js",
+      "modules": [
+        ".agent-ui/cookbook-server-hooks/spec.js",
+        "pages/cookbook/server-hooks/page.js",
+        ".agent-ui/cookbook-server-hooks/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-server-hooks/spec.js": 29793,
+        "pages/cookbook/server-hooks/page.js": 143,
+        ".agent-ui/cookbook-server-hooks/main.js": 331
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 30437,
+        "gzipBytes": 4943
+      }
+    },
+    "cookbook-soft-shell": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-soft-shell.da9d8170.js",
+      "modules": [
+        ".agent-ui/cookbook-soft-shell/spec.js",
+        "pages/cookbook/soft-shell/page.js",
+        ".agent-ui/cookbook-soft-shell/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-soft-shell/spec.js": 29050,
+        "pages/cookbook/soft-shell/page.js": 141,
+        ".agent-ui/cookbook-soft-shell/main.js": 323
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 29680,
+        "gzipBytes": 3979
+      }
+    },
+    "cookbook-svg-chart": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-svg-chart.0dbe3068.js",
+      "modules": [
+        ".agent-ui/cookbook-svg-chart/spec.js",
+        "pages/cookbook/svg-chart/page.js",
+        ".agent-ui/cookbook-svg-chart/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-svg-chart/spec.js": 29332,
+        "pages/cookbook/svg-chart/page.js": 140,
+        ".agent-ui/cookbook-svg-chart/main.js": 319
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 29955,
+        "gzipBytes": 4888
+      }
+    },
+    "cookbook-svg-icons": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-svg-icons.347f23a3.js",
+      "modules": [
+        ".agent-ui/cookbook-svg-icons/spec.js",
+        "pages/cookbook/svg-icons/page.js",
+        ".agent-ui/cookbook-svg-icons/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-svg-icons/spec.js": 26592,
+        "pages/cookbook/svg-icons/page.js": 140,
+        ".agent-ui/cookbook-svg-icons/main.js": 319
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 27215,
+        "gzipBytes": 4563
+      }
+    },
+    "cookbook-url-query": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/cookbook-url-query.b6868270.js",
+      "modules": [
+        ".agent-ui/cookbook-url-query/spec.js",
+        "pages/cookbook/url-query/page.js",
+        ".agent-ui/cookbook-url-query/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/cookbook-url-query/spec.js": 26502,
+        "pages/cookbook/url-query/page.js": 140,
+        ".agent-ui/cookbook-url-query/main.js": 319
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 27125,
+        "gzipBytes": 4281
+      }
+    },
+    "shared-e6743a2e": {
+      "reason": "shared by docs-agent-rules, docs-api, docs-build, docs-changelog, docs-converting, docs-design, docs-guide, docs-overview, docs-releasing",
+      "javascript": "/agent-ui/assets/shared-e6743a2e.63a5749b.js",
+      "modules": [
+        "lib/docs-meta.js",
+        "lib/doc-page.js"
+      ],
+      "moduleSizes": {
+        "lib/docs-meta.js": 4344,
+        "lib/doc-page.js": 345
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-36e2f97a"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 4124,
+        "gzipBytes": 1399
+      }
+    },
+    "docs-agent-rules": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/docs-agent-rules.4307eadf.js",
+      "modules": [
+        ".agent-ui/docs-agent-rules/spec.js",
+        "pages/docs/agent-rules/page.js",
+        ".agent-ui/docs-agent-rules/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/docs-agent-rules/spec.js": 70006,
+        "pages/docs/agent-rules/page.js": 145,
+        ".agent-ui/docs-agent-rules/main.js": 311
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-e6743a2e",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 70615,
+        "gzipBytes": 12986
+      }
+    },
+    "docs-api": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/docs-api.e5f1eb4a.js",
+      "modules": [
+        ".agent-ui/docs-api/spec.js",
+        "pages/docs/api/page.js",
+        ".agent-ui/docs-api/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/docs-api/spec.js": 488790,
+        "pages/docs/api/page.js": 137,
+        ".agent-ui/docs-api/main.js": 279
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-e6743a2e",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 489343,
+        "gzipBytes": 87149
+      }
+    },
+    "docs-build": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/docs-build.d1ca34ab.js",
+      "modules": [
+        ".agent-ui/docs-build/spec.js",
+        "pages/docs/build/page.js",
+        ".agent-ui/docs-build/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/docs-build/spec.js": 174848,
+        "pages/docs/build/page.js": 139,
+        ".agent-ui/docs-build/main.js": 287
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-e6743a2e",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 175415,
+        "gzipBytes": 34086
+      }
+    },
+    "docs-changelog": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/docs-changelog.2c295e82.js",
+      "modules": [
+        ".agent-ui/docs-changelog/spec.js",
+        "pages/docs/changelog/page.js",
+        ".agent-ui/docs-changelog/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/docs-changelog/spec.js": 97549,
+        "pages/docs/changelog/page.js": 143,
+        ".agent-ui/docs-changelog/main.js": 303
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-e6743a2e",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 98144,
+        "gzipBytes": 18671
+      }
+    },
+    "docs-converting": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/docs-converting.151cc66d.js",
+      "modules": [
+        ".agent-ui/docs-converting/spec.js",
+        "pages/docs/converting/page.js",
+        ".agent-ui/docs-converting/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/docs-converting/spec.js": 46816,
+        "pages/docs/converting/page.js": 144,
+        ".agent-ui/docs-converting/main.js": 307
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-e6743a2e",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 47418,
+        "gzipBytes": 8548
+      }
+    },
+    "docs-design": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/docs-design.306f7f4f.js",
+      "modules": [
+        ".agent-ui/docs-design/spec.js",
+        "pages/docs/design/page.js",
+        ".agent-ui/docs-design/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/docs-design/spec.js": 116010,
+        "pages/docs/design/page.js": 140,
+        ".agent-ui/docs-design/main.js": 291
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-e6743a2e",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 116584,
+        "gzipBytes": 28570
+      }
+    },
+    "docs-guide": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/docs-guide.db1b608f.js",
+      "modules": [
+        ".agent-ui/docs-guide/spec.js",
+        "pages/docs/guide/page.js",
+        ".agent-ui/docs-guide/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/docs-guide/spec.js": 103838,
+        "pages/docs/guide/page.js": 139,
+        ".agent-ui/docs-guide/main.js": 287
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-e6743a2e",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 104405,
+        "gzipBytes": 20007
+      }
+    },
+    "docs-overview": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/docs-overview.3d62521a.js",
+      "modules": [
+        ".agent-ui/docs-overview/spec.js",
+        "pages/docs/overview/page.js",
+        ".agent-ui/docs-overview/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/docs-overview/spec.js": 39284,
+        "pages/docs/overview/page.js": 142,
+        ".agent-ui/docs-overview/main.js": 299
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-e6743a2e",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 39872,
+        "gzipBytes": 6951
+      }
+    },
+    "docs-releasing": {
+      "reason": "entry",
+      "javascript": "/agent-ui/assets/docs-releasing.3187346d.js",
+      "modules": [
+        ".agent-ui/docs-releasing/spec.js",
+        "pages/docs/releasing/page.js",
+        ".agent-ui/docs-releasing/main.js"
+      ],
+      "moduleSizes": {
+        ".agent-ui/docs-releasing/spec.js": 22881,
+        "pages/docs/releasing/page.js": 143,
+        ".agent-ui/docs-releasing/main.js": 303
+      },
+      "loadsEagerly": true,
+      "imports": [
+        "shared-e6743a2e",
+        "shared-be590f52",
+        "agent-ui-be590f52"
+      ],
+      "lazyImports": [],
+      "size": {
+        "bytes": 23476,
+        "gzipBytes": 4456
       }
     }
   },
@@ -1667,10 +1669,9 @@
   "basePath": "/agent-ui",
   "sources": {
     "files": [
-      ".agent-ui/cookbook-async-list/spec.js",
+      ".agent-ui/cookbook/spec.js",
       "../src/spec-core.js",
       "../build/stubs/validate-omitted.js",
-      "../src/messages.js",
       "../build/stubs/runtime-checks-omitted.js",
       "../build/stubs/error-messages-omitted.js",
       "../src/errors.js",
@@ -1679,18 +1680,32 @@
       "../src/adopt.js",
       "../src/ui.js",
       "../src/hydrate.js",
+      "../build/stubs/url-pattern-checks-omitted.js",
       "../src/url-pattern.js",
       "../build/stubs/pages-checks-omitted.js",
       "../build/stubs/hot-omitted.js",
       "../build/stubs/pages-server-omitted.js",
       "../src/pages.js",
-      ".agent-ui/cookbook-async-list/main.js",
+      ".agent-ui/cookbook/main.js",
       ".agent-ui/global.js",
       ".agent-ui/styles/pages-style.js",
-      "generated/cookbook-meta.js",
+      "../build/stubs/resources-checks-omitted.js",
       "../src/resources.js",
       "lib/search.js",
       "lib/docs-page.js",
+      "pages/cookbook/page.js",
+      ".agent-ui/docs/spec.js",
+      ".agent-ui/docs/main.js",
+      "pages/docs/page.js",
+      ".agent-ui/examples/spec.js",
+      ".agent-ui/examples/main.js",
+      "pages/examples/page.js",
+      ".agent-ui/index/spec.js",
+      ".agent-ui/index/main.js",
+      "pages/page.js",
+      ".agent-ui/cookbook-async-list/spec.js",
+      ".agent-ui/cookbook-async-list/main.js",
+      "generated/cookbook-meta.js",
       "lib/recipe-page.js",
       "pages/cookbook/async-list/page.js",
       ".agent-ui/cookbook-browser-only-plugin/spec.js",
@@ -1720,9 +1735,6 @@
       ".agent-ui/cookbook-nested-rows/spec.js",
       ".agent-ui/cookbook-nested-rows/main.js",
       "pages/cookbook/nested-rows/page.js",
-      ".agent-ui/cookbook/spec.js",
-      ".agent-ui/cookbook/main.js",
-      "pages/cookbook/page.js",
       ".agent-ui/cookbook-row-state/spec.js",
       ".agent-ui/cookbook-row-state/main.js",
       "pages/cookbook/row-state/page.js",
@@ -1767,20 +1779,15 @@
       ".agent-ui/docs-overview/spec.js",
       ".agent-ui/docs-overview/main.js",
       "pages/docs/overview/page.js",
-      ".agent-ui/docs/spec.js",
-      ".agent-ui/docs/main.js",
-      "pages/docs/page.js",
       ".agent-ui/docs-releasing/spec.js",
       ".agent-ui/docs-releasing/main.js",
       "pages/docs/releasing/page.js",
-      ".agent-ui/examples/spec.js",
-      ".agent-ui/examples/main.js",
-      "pages/examples/page.js",
-      ".agent-ui/index/spec.js",
-      ".agent-ui/index/main.js",
-      "pages/page.js",
       "../src/devtools.js",
       "pages/style.css",
+      "pages/cookbook/view.js",
+      "pages/docs/view.js",
+      "pages/examples/view.js",
+      "pages/view.js",
       "pages/cookbook/async-list/view.js",
       "pages/cookbook/browser-only-plugin/view.js",
       "pages/cookbook/combobox/view.js",
@@ -1791,7 +1798,6 @@
       "pages/cookbook/list-edit/view.js",
       "pages/cookbook/modal/view.js",
       "pages/cookbook/nested-rows/view.js",
-      "pages/cookbook/view.js",
       "pages/cookbook/row-state/view.js",
       "pages/cookbook/server-hooks/view.js",
       "pages/cookbook/soft-shell/view.js",
@@ -1806,12 +1812,9 @@
       "pages/docs/design/view.js",
       "pages/docs/guide/view.js",
       "pages/docs/overview/view.js",
-      "pages/docs/view.js",
       "pages/docs/releasing/view.js",
-      "pages/examples/view.js",
-      "pages/view.js",
       "build.config.mjs"
     ],
-    "hash": "80f531d54427d797"
+    "hash": "8ea360a718cc1b57"
   }
 }
