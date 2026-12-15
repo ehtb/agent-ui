@@ -25,11 +25,14 @@ test('each page is an entry at the URL of its folder, and the manifest says whic
   for (const page of Object.values(manifest.pages)) assert.equal(page.chunksLoadedAtStartup[0], 'agent-ui'); // the runtime first, cached for every page
 });
 
-test('every page loads the runtime, the framework\'s shared chunk, the shop\'s shared chunk and only its own page chunk', async () => {
+test('every page loads the runtime, the framework\'s shared chunk, the shop\'s shared chunk and only its own page chunk (the product page also the framework code only it lists, withHead)', async () => {
   const { manifest } = await run('.output-test');
   const shared = Object.keys(manifest.chunks).filter((name) => name.startsWith('shared-'));
   assert.equal(shared.length, 1, `small shared pieces are folded into one chunk: ${shared}`);
-  for (const [name, page] of Object.entries(manifest.pages)) assert.deepEqual(page.chunksLoadedAtStartup, ['agent-ui', 'agent-ui-checkout-index-product-id', shared[0], name]);
+  for (const [name, page] of Object.entries(manifest.pages)) {
+    const ownFramework = name === 'product-id' ? ['agent-ui-product-id'] : [];
+    assert.deepEqual(page.chunksLoadedAtStartup, ['agent-ui', 'agent-ui-checkout-index-product-id', shared[0], ...ownFramework, name]);
+  }
 });
 
 test('the framework\'s code and the shop\'s are never one file, so a deploy of the shop leaves the framework\'s chunks cached', async () => {
@@ -83,10 +86,12 @@ test('the shell is behavior and data: its code, the navigation plugin and its co
   for (const modulePath of ['shared/shell-view.js', 'src/spec.js']) assert.ok(!Object.values(manifest.chunks).some((chunk) => chunk.modules.some((path) => path.endsWith(modulePath))), `${modulePath} builds the view and must not be in a browser chunk`);
 });
 
-test('the head code is in a shared chunk (the navigation plugin copies the head of the next page), and its server half is in no chunk', async () => {
+test('the code that writes a head is in a shared chunk (the navigation plugin applies the head of the next page), withHead only where a page lists it, and the server half in no chunk', async () => {
   const { manifest } = await run('.output-test');
   const loaded = (page) => manifest.pages[page].chunksLoadedAtStartup.flatMap((name) => manifest.chunks[name].modules);
-  for (const page of ['index', 'product-id', 'checkout']) assert.ok(loaded(page).some((path) => path.endsWith('src/head.js')), `the ${page} page loads src/head.js through the shell`);
+  for (const page of ['index', 'product-id', 'checkout']) assert.ok(loaded(page).some((path) => path.endsWith('src/head-apply.js')), `the ${page} page loads src/head-apply.js through the shell`);
+  for (const page of ['index', 'checkout']) assert.ok(!loaded(page).some((path) => path.endsWith('src/head.js')), `the ${page} page lists no withHead and loads no src/head.js`);
+  assert.ok(loaded('product-id').some((path) => path.endsWith('src/head.js')), 'the product page lists withHead');
   for (const [name, chunk] of Object.entries(manifest.chunks)) assert.ok(!chunk.modules.some((path) => path.endsWith('src/head-document.js')), `chunk "${name}" holds the server half of the head`);
 });
 

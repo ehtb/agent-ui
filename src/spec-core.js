@@ -5,28 +5,20 @@ export const BINDING_KEYS = ['state', 'item', 'row', 'rowState', 'not', 'length'
 // Pointer events (pointerdown, pointermove, pointerup, pointercancel, pointerover, pointerout) are the bubbling input
 // events a drag needs: they fire for mouse, touch and pen alike. pointerenter and pointerleave do not bubble, so
 // delegation cannot use them. `{event: "pointerType"}` reads which kind of pointer it was.
-export const DELEGATED_EVENTS = ['click', 'dblclick', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerover', 'pointerout', 'input', 'change', 'keydown', 'keyup', 'focusin', 'focusout', 'submit'];
+// The events of an element that do not bubble (a details, a dialog or a popover opening and closing): the root listens for them in the
+// capture phase, which every event passes through on its way down, so one listener still serves the whole app.
+export const CAPTURED_EVENTS = ['toggle', 'close', 'cancel'];
+export const DELEGATED_EVENTS = ['click', 'dblclick', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerover', 'pointerout', 'input', 'change', 'keydown', 'keyup', 'focusin', 'focusout', 'submit', ...CAPTURED_EVENTS];
 export const KEY_EVENTS = ['keydown', 'keyup'];
 // The HTML id of the element an app mounts in (src/hydrate.js exports it for server rendering; the runtime reads it to know the slot of a shell).
 export const APP_ELEMENT_ID = 'app';
+// The HTML id of the script that carries the state a server rendered (src/hydrate.js reads it; the validator keeps a spec off it).
+export const STATE_ELEMENT_ID = 'agent-ui-state';
 // The data of the comment a server writes between two neighbouring texts (src/server-dom.js), so each text of a spec has a node of its own in the markup.
 export const TEXT_SEPARATOR = '|';
-export const URL_PROPS = ['href', 'src', 'action', 'formaction'];
-// SVG: the elements of the SVG standard that draw, group, paint, filter or animate, written in the case the standard uses (the tag of an
-// element is its name). The runtime makes them in the SVG namespace (src/ui.js). The grammar's rules for them (where they may stand,
-// what they hold, which attributes they take) are in src/grammar.js and src/validate.js. `a` is both an HTML and an SVG element: it is
-// an SVG one inside an svg (`SVG_SHARED_TAGS`). Not in the grammar, on purpose: `script`, `style`, `switch` and the elements the
-// standard has deprecated.
-export const SVG_TAGS = (
-  'svg g defs symbol use foreignObject ' +
-  'path circle ellipse rect line polyline polygon image ' +
-  'text tspan textPath title desc ' +
-  'linearGradient radialGradient stop pattern clipPath mask marker ' +
-  'filter feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood ' +
-  'feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence ' +
-  'animate animateMotion animateTransform set mpath'
-).split(' ');
-export const SVG_SHARED_TAGS = ['a'];
+export const URL_PROPS = ['href', 'src', 'action', 'formaction', 'poster'];
+// The namespace of the SVG elements. Which tags are SVG ones is the grammar's (src/grammar.js, SVG_TAGS): the runtime needs no list, because
+// the validator holds an svg to SVG tags and puts no SVG tag outside one, so inside an svg (and not inside a foreignObject) is SVG (src/ui.js).
 export const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 // The keys of an element that the builders keep outside `props` (everything else they are given becomes a prop).
 export const ELEMENT_FIELDS = ['id', 'classes', 'on', 'transition'];
@@ -55,12 +47,19 @@ export const describeValue = (value) => (value === null ? 'null' : Array.isArray
 export const matchesArgumentType = (value, type) =>
   type === 'json' ? value !== undefined && typeof value !== 'function' : typeof value === type;
 
-export const isUnsafeUrl = (name, value) => {
+// `tag` is the element's: an image may be data (src, poster), but a link, a form or a frame's page may not (a data: page in an iframe runs
+// its own script).
+export const isUnsafeUrl = (name, value, tag = null) => {
   if (typeof value !== 'string') return false;
   const scheme = value.replace(/[\u0000- ]/g, '').toLowerCase();
   if (/^(javascript|vbscript):/.test(scheme)) return true;
-  return name !== 'src' && scheme.startsWith('data:');
+  const mayBeData = (name === 'src' && tag !== 'iframe') || name === 'poster';
+  return !mayBeData && scheme.startsWith('data:');
 };
+// An SVG animation (animate, set) names the attribute it changes in `attributeName`, and writes its value from `to`, `from`, `by` or
+// `values`, which no URL check sees: `set attributeName="href" to="javascript:..."` inside an SVG link would make a script link. So an
+// animation may not change a URL attribute at all.
+export const isUrlAttributeName = (value) => typeof value === 'string' && /^(?:xlink:)?(?:href|src|action|formaction)$/i.test(value.trim());
 
 // Structural equality for derived values, down to `depth` levels of arrays and plain objects. When a recomputed value
 // equals the previous one, the previous reference is kept, so nothing downstream re-runs.

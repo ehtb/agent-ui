@@ -50,11 +50,10 @@
 import { app } from './ui.js';
 import { browserEnvironment } from './hydrate.js';
 import { codedError } from './errors.js';
-import { fail, problem } from './messages.js';
 import { RESERVED_NAMESPACE, declaredStateKeys, mergeInitialState } from './namespaces.js';
 import { withoutBase } from './base-path.js';
 import { compileUrlPattern, withoutTrailingSlash } from './url-pattern.js';
-import { checkPage, checkPageExports, checkViewExports } from './pages-checks.js';
+import { checkInstalledPagePlugin, checkPage, checkPageExports, checkPagePlugin, checkViewExports, pagePluginError } from './pages-checks.js';
 import { exposeHot } from './hot.js';
 import { createDocumentDescriber, createStatusReader } from './pages-server.js';
 
@@ -134,8 +133,9 @@ export const definePage = (page, { path, view, layout, pending, spec, shell: she
       ...page.shell?.route.actions,
     },
     derive: {
+      // `ready` receives the same snapshot here as through ui.isReady(): every state key, route's own included (params, query, hydrated).
       ready: (get) => {
-        const snapshot = { route: { params: get('params') } };
+        const snapshot = { route: Object.fromEntries(Object.keys(routeNamespace.state).map((key) => [key, get(key)])) };
         for (const [namespace, key] of stateKeys) (snapshot[namespace] ??= {})[key] = get(`${namespace}.${key}`);
         return readiness(snapshot) ?? true;
       },
@@ -173,23 +173,16 @@ export const definePage = (page, { path, view, layout, pending, spec, shell: she
   const createShell = page.shell ? (environment) => page.shell.createApp(environment, shellContent.view) : undefined;
 
   // A page plugin is a factory, (environment) => plugin. Called with the wrong thing (an app plugin is (api) => void) it either
-  // throws a TypeError about the api or returns something that is not a plugin; both are reported with the file's fix.
-  const PLUGIN_FIX = 'A page lists plugin factories, (environment) => plugin, for example plugins: [withResources]; the plugin itself (follow, moves, resources(fetchFunction)) belongs in app({ plugins })';
-  const pluginName = (plugin) => (typeof plugin?.name === 'string' && plugin.name ? ` ("${plugin.name}")` : '');
+  // throws a TypeError about the api or returns something that is not a plugin; in development both are reported with the file's fix.
   const installPagePlugin = (plugin, index, environment) => {
-    if (typeof plugin !== 'function') fail(`page "${path}"`, `plugins[${index}] is ${typeof plugin}, not a function`, PLUGIN_FIX);
+    checkPagePlugin(path, index, plugin);
     let installed;
     try {
       installed = plugin({ ...environment, page: { path, head: page.head, hasReady: typeof page.ready === 'function' } });
     } catch (error) {
-      // A plugin may throw anything, a string included: the message must name what was thrown, not "undefined".
-      const wrapped = new Error(problem(`page "${path}"`, `plugins[${index}]${pluginName(plugin)} threw ${error?.message ?? String(error)}`, PLUGIN_FIX));
-      wrapped.cause = error;
-      throw wrapped;
+      throw pagePluginError(path, index, plugin, error);
     }
-    if (typeof installed !== 'function') {
-      fail(`page "${path}"`, `plugins[${index}]${pluginName(plugin)} returned ${installed === undefined ? 'nothing' : typeof installed}, not a plugin`, PLUGIN_FIX);
-    }
+    checkInstalledPagePlugin(path, index, plugin, installed);
     return installed;
   };
 

@@ -4,7 +4,7 @@
 //                                    (the page "/" is index.html, so a static host serves it for the site's root)
 //   <outDir>/<assetsDir>/*.js|*.css  the chunks (hashed file names, safe to cache forever)
 //   <outDir>/manifest.json           machine-readable description of pages and chunks (for agents and deploy scripts)
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { escapeAttribute } from '../src/html-escape.js';
@@ -44,13 +44,26 @@ export const assertSafeOutputDirectory = ({ projectRoot, outDir, entryPaths, pub
     throw new Error(`outDir "${outDir}" ${problem}. The build deletes its output directory first, so use a directory only the build writes to, such as "dist"`);
   };
   if (inside === '' || inside === '..' || inside.startsWith('../') || inside.startsWith('..\\') || isAbsolute(inside)) refuse('is the project root or outside it');
+  // Inside as written, and inside on the disk: a symbolic link on the way ("out" -> /somewhere) would make the build delete another folder.
+  // Where a path really is: the real path of its nearest part that exists, and the rest as written (the build creates it).
+  const realPathOf = (path) => {
+    let existing = path;
+    while (!existsSync(existing)) existing = dirname(existing);
+    return join(realpathSync(existing), relative(existing, path));
+  };
+  const realRoot = realpathSync(root);
+  const realOutput = realPathOf(output);
+  const realInside = relative(realRoot, realOutput);
+  if (realInside === '') refuse('is the project root once its symbolic links are followed');
+  if (realInside === '..' || realInside.startsWith('../') || realInside.startsWith('..\\') || isAbsolute(realInside)) refuse('is outside the project once its symbolic links are followed');
+  // Compared where they really are: "out" -> "." makes "out/pages" the pages folder itself.
   const covers = (path) => {
-    const relativePath = relative(output, resolve(root, path));
+    const relativePath = relative(realOutput, realPathOf(resolve(root, path)));
     return relativePath === '' || (!relativePath.startsWith('..') && !isAbsolute(relativePath));
   };
   const source = [...entryPaths, PAGES_DIRECTORY, ...publicDirectories].find(covers);
   if (source) refuse(`contains "${source}", which the build reads`);
-  if (existsSync(join(output, 'package.json')) || existsSync(join(output, 'build.config.mjs'))) refuse('contains a package.json or build.config.mjs, so it is a project and not a build output');
+  if (existsSync(join(realOutput, 'package.json')) || existsSync(join(realOutput, 'build.config.mjs'))) refuse('contains a package.json or build.config.mjs, so it is a project and not a build output');
 };
 
 export const writeSite = ({ projectRoot, outDir, assetsDir, basePath = '', graph, plan, generated, publicDir = null, alsoStamped = [] }) => {
@@ -62,7 +75,13 @@ export const writeSite = ({ projectRoot, outDir, assetsDir, basePath = '', graph
   mkdirSync(join(outputDirectory, assetsDir), { recursive: true });
   // Static files (data, images, ...) are copied as they are to the output root, next to the pages.
   for (const directory of toArray(publicDir)) {
-    if (existsSync(resolve(projectRoot, directory))) copyDirectory(resolve(projectRoot, directory), outputDirectory);
+    const source = resolve(projectRoot, directory);
+    if (!existsSync(source)) continue;
+    if (lstatSync(source).isSymbolicLink()) throw new Error(`publicDir: ${directory} is a symbolic link. The folder is copied into the site as it is, and a link would publish the folder it points to, which may be outside the project. Name the folder itself`);
+    // A link on the way ("shared" -> /etc, publicDir "shared/files") leads out of the project as well; so does a path written outside it.
+    const realInside = relative(realpathSync(projectRoot), realpathSync(source));
+    if (realInside === '..' || realInside.startsWith('../') || realInside.startsWith('..\\') || isAbsolute(realInside)) throw new Error(`publicDir: ${directory} is outside the project once its symbolic links are followed. The folder is copied into the site as it is; keep it inside the project and name the folder itself`);
+    copyDirectory(source, outputDirectory);
   }
 
   const writeAsset = (fileName, text) => writeFileSync(join(outputDirectory, assetsDir, fileName), text);
@@ -76,9 +95,12 @@ export const writeSite = ({ projectRoot, outDir, assetsDir, basePath = '', graph
   for (const [name, output] of generated) {
     const chunk = plan.chunks.get(name);
     writeAsset(output.javascriptFile, output.javascript);
+    // Measured once: the size goes into the chunk's report and into every page's CSS total. (The gzip is only a measurement for the
+    // report; the build writes no compressed files, compression is the host's.)
+    const stylesheetSize = output.stylesheet ? sizeOf(output.stylesheet) : null;
     if (output.stylesheet) {
       writeAsset(output.stylesheetFile, output.stylesheet);
-      stylesheetBytes.set(assetUrl(output.stylesheetFile), sizeOf(output.stylesheet));
+      stylesheetBytes.set(assetUrl(output.stylesheetFile), stylesheetSize);
     }
     if (output.sourceMap) writeAsset(`${output.javascriptFile}.map`, output.sourceMap);
     chunkReport[name] = {
@@ -94,7 +116,7 @@ export const writeSite = ({ projectRoot, outDir, assetsDir, basePath = '', graph
       imports: [...chunk.staticDependencies.keys()],
       lazyImports: [...chunk.dynamicDependencies],
       size: sizeOf(output.javascript),
-      ...(output.stylesheet && { stylesheetSize: sizeOf(output.stylesheet) }),
+      ...(output.stylesheet && { stylesheetSize }),
     };
   }
 

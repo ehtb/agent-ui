@@ -29,13 +29,18 @@ import { toPosixPath } from './import-path.mjs';
 // The framework's own modules: everything below its src/, wherever the package is (installed, linked or this repository).
 const frameworkSourceDirectory = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src'));
 
+// "*" is any text within one folder, "**" any text across folders, "?" one character that is not "/"; everything else is itself. A run
+// of "**" is one "**", so a pattern cannot ask the matcher to try every way of splitting a path among them.
 const globToRegExp = (pattern) =>
   new RegExp(
     '^' +
       pattern
+        .replace(/\*{2,}/g, '**')
+        .replace(/(\*\*\/)+/g, '**/')
         .replace(/[.+^${}()|[\]\\]/g, '\\$&')
         .replace(/\*\*/g, '\u0000')
         .replace(/\*/g, '[^/]*')
+        .replace(/\?/g, '[^/]')
         .replace(/\u0000/g, '.*') +
       '$',
   );

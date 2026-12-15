@@ -166,3 +166,11 @@ test('differential: the regex matcher agrees with the segment matcher on thousan
   assert.equal(compared, 4000);
   assert.ok(matched > 150, `only ${matched} generated cases matched; the generator is too weak to prove anything`);
 });
+
+test('the order is total: a pattern that is the start of another never makes a param and a rest compare equal through it', () => {
+  const lists = [['/a/*rest', '/a', '/a/:b'], ['/a', '/a/*rest', '/a/:b'], ['/a/:b', '/a/*rest', '/a'], ['/a/*rest', '/a/:b', '/a']];
+  for (const patterns of lists) {
+    const ordered = sortBySpecificity(patterns.map(compileUrlPattern)).map((compiled) => patterns[patterns.map(compileUrlPattern).findIndex((other) => other.shape === compiled.shape)]);
+    assert.ok(ordered.indexOf('/a/:b') < ordered.indexOf('/a/*rest'), `${patterns.join(' ')} gave ${ordered.join(' ')}`);
+  }
+});

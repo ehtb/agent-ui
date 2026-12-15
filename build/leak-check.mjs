@@ -2,7 +2,17 @@
 // evaluated in Node, shipped as data), so the builders (src/spec.js) and the component macros (src/components.js) belong to view.js and
 // to nothing a browser entry reaches. When one does reach it, the build still works and the bundle is just larger; this says so and
 // names the import chain. A development build is skipped: its entries import view.js on purpose.
-const VIEW_ONLY_MODULE = /(^|\/)src\/(spec|components)\.js$/;
+// The framework's own two modules, by their real path wherever the package is (installed, linked or this repository): a project's own
+// src/spec.js is not one of them.
+import { existsSync, realpathSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const frameworkSourceDirectory = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src'));
+const VIEW_ONLY_FILES = ['spec.js', 'components.js'].map((name) => join(frameworkSourceDirectory, name));
+const isViewOnlyModule = (graph, path) => {
+  const absolute = resolve(graph.projectRoot ?? process.cwd(), path);
+  return VIEW_ONLY_FILES.includes(existsSync(absolute) ? realpathSync(absolute) : absolute);
+};
 const VIEW_FILE = /(^|\/)view\.js$/;
 
 // The shortest chain of imports from an entry to `target`, as paths. A dynamic import() reaches the module too, so it is part of
@@ -32,5 +42,5 @@ const isDevelopmentEntry = (graph, path) =>
 
 export const findViewCodeInBrowserBundle = (graph) => {
   if (graph.roots.some((root) => root.kind === 'entry' && isDevelopmentEntry(graph, root.path))) return [];
-  return [...graph.modules.keys()].filter((path) => VIEW_ONLY_MODULE.test(path)).map((path) => `${path} is in a browser bundle (${chainTo(graph, path).join(' -> ')}). It builds specs and belongs to view.js only, so the page downloads code it never runs. Move what imports it into a module that only view.js imports`);
+  return [...graph.modules.keys()].filter((path) => isViewOnlyModule(graph, path)).map((path) => `${path} is in a browser bundle (${chainTo(graph, path).join(' -> ')}). It builds specs and belongs to view.js only, so the page downloads code it never runs. Move what imports it into a module that only view.js imports`);
 };

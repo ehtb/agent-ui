@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const { validate } = await import('../src/validate.js');
 const { findNestingProblem } = await import('../src/nesting.js');
 const spec = await import('../src/spec.js');
-const { div, p, span, a, button, form, h1, h2, ul, ol, li, dl, dt, dd, table, thead, tbody, tfoot, tr, th, td, caption, select, option, textarea, input, strong, each, when, state } = spec;
+const { div, p, span, a, button, form, h1, h2, ul, ol, li, dl, dt, dd, table, thead, tbody, tfoot, tr, th, td, caption, select, option, optgroup, h4, h5, h6, textarea, input, strong, each, when, state } = spec;
 
 const namespaces = { page: { state: { items: [{ id: 1 }], open: true, text: '' } } };
 const problemsOf = (node) => validate(node, { namespaces });
@@ -66,12 +66,22 @@ test('table parts: a row straight in a table, a cell straight in a section, text
 });
 
 test('a select holds options, an option holds text, a textarea holds nothing: the browser drops or rereads the rest', () => {
-  assert.match(only(select({ 'aria-label': 'x' }, div(null, 'x'))), /^\$\.0: <div> inside <select>, which holds <option> only: the browser drops it/);
+  assert.match(only(select({ 'aria-label': 'x' }, div(null, 'x'))), /^\$\.0: <div> inside <select>, which holds <option> and <optgroup> only: the browser drops it/);
   assert.match(only(select({ 'aria-label': 'x' }, option({ value: 'a' }, span(null, 'x')))), /<span> inside <option>, which holds text only: the browser drops it/);
   assert.match(only(textarea({ 'aria-label': 'x' }, span(null, 'x'))), /<span> inside <textarea>, which holds its value as text/);
   assert.match(only(textarea({ 'aria-label': 'x' }, 'text')), /text inside <textarea>, which holds its value as text.*prop value: state\(\.\.\.\)/);
   fine(select({ 'aria-label': 'x' }, each('page.items', 'id', option({ value: 'a' }, 'one')), option({ value: 'b' }, state('page.text'))));
   fine(textarea({ 'aria-label': 'x', value: state('page.text') }));
+  fine(select({ 'aria-label': 'x' }, optgroup({ label: 'Fruit' }, option({ value: 'a' }, 'Apple'), each('page.items', 'id', option({ value: 'b' }, 'one')))));
+  assert.match(only(select({ 'aria-label': 'x' }, optgroup({ label: 'a' }, optgroup({ label: 'b' }, option({ value: 'c' }, 'c'))))), /<optgroup> inside <optgroup>: the browser closes the first group/);
+  assert.match(only(select({ 'aria-label': 'x' }, optgroup({ label: 'a' }, span(null, 'x')))), /<span> inside <optgroup>, which holds <option> only/);
+  assert.match(only(div(null, optgroup({ label: 'a' }, option({ value: 'c' }, 'c')))), /<optgroup> inside <div>: a group of options stands in a <select>/);
+});
+
+test('h4 to h6 are headings like h1 to h3: one inside another, or inside a p, is rewritten by the browser', () => {
+  assert.match(only(h4(null, h6(null, 'x'))), /<h6> inside <h4>: the browser closes the heading/);
+  assert.match(only(p(null, h5(null, 'x'))), /<h5> inside <p>: the browser closes the <p>/);
+  fine(div(null, h4(null, 'a'), h5(null, 'b'), h6(null, 'c')));
 });
 
 test('every problem is found, each at its own path, and a valid page has none', () => {
@@ -84,4 +94,18 @@ test('findNestingProblem answers null for what the parser keeps, and { problem, 
   assert.equal(findNestingProblem({ text: true, whitespace: false }, ['div']), null);
   assert.deepEqual(Object.keys(findNestingProblem({ tag: 'div' }, ['div', 'p'])), ['problem', 'fix']);
   assert.equal(findNestingProblem({ tag: 'tr' }, []).problem.startsWith('<tr> inside <undefined>'), true, 'a root with no parent is reported, not thrown on');
+});
+
+test('media and frames: a source and an iframe hold nothing, an iframe needs a title, a poster is a checked URL', () => {
+  const { picture, source, img, video, audio, canvas, iframe } = spec;
+  fine(picture(null, source({ srcset: '/a.webp', type: 'image/webp' }), img({ src: '/a.png', alt: 'A' })));
+  fine(video({ controls: true, muted: true, playsinline: true, poster: '/poster.png', 'aria-label': 'Intro' }, source({ src: '/intro.mp4', type: 'video/mp4' }), 'Your browser plays no video.'));
+  fine(audio({ controls: true, src: '/a.mp3' }));
+  fine(canvas({ id: 'chart', width: 300, height: 150, 'aria-label': 'Sales chart' }));
+  fine(iframe({ src: 'https://example.com/map', title: 'Map of the venue', loading: 'lazy', sandbox: 'allow-scripts' }));
+  assert.match(only(iframe({ src: '/x' })), /iframe needs title/);
+  assert.throws(() => iframe({ src: '/x', srcdoc: '<p>x</p>', title: 't' }), /unknown attribute "srcdoc"/);
+  assert.match(problemsOf({ tag: 'iframe', props: { src: '/x', srcdoc: '<p>x</p>', title: 't' } }).join('\n'), /unknown attribute "srcdoc"/);
+  assert.throws(() => iframe({ src: '/x', title: 't' }, 'text'), /iframe cannot have children/);
+  assert.match(only(video({ poster: 'javascript:alert(1)' })), /poster/);
 });

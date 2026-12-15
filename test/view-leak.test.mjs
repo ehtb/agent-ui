@@ -35,3 +35,20 @@ test('a module reached through import() is named in the chain too: the browser d
   const manifest = buildEntry('dynamic-entry.js');
   assert.match(manifest.warnings[0], /src\/spec\.js is in a browser bundle \(test\/fixtures\/view-leak\/dynamic-entry\.js -> test\/fixtures\/view-leak\/helper\.js -> src\/spec\.js\)/);
 });
+
+test("a project's own src/spec.js or src/components.js is not the framework's: no warning", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const project = mkdtempSync(join(tmpdir(), 'agent-ui-own-spec-'));
+  try {
+    mkdirSync(join(project, 'src'), { recursive: true });
+    writeFileSync(join(project, 'package.json'), '{"type":"module"}');
+    writeFileSync(join(project, 'src/spec.js'), 'export const rules = [1];');
+    writeFileSync(join(project, 'src/components.js'), 'export const parts = [2];');
+    writeFileSync(join(project, 'main.js'), "import { rules } from './src/spec.js';\nimport { parts } from './src/components.js';\nexport const all = [rules, parts];");
+    const manifest = build({ projectRoot: project, outDir: 'dist', entries: [{ name: 'page', path: 'main.js' }] });
+    assert.deepEqual(manifest.warnings, []);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});

@@ -957,6 +957,97 @@ test('a hover follows the redirect too, and the click takes that document and sh
   await goHome();
 });
 
+test('a same-origin link whose path starts with "//" is left to the browser: it is no page of this site, and the fetch would leave it', async () => {
+  await goHome();
+  const fetchedBefore = fetched.length;
+  const link = byDataId('to-b');
+  link.setAttribute('href', 'http://localhost//evil.example/x');
+  assert.equal(currentPage().shellApp.softLinkTarget(link), null);
+  assert.equal(click(link).defaultPrevented, false);
+  hover(link);
+  await sleep(10);
+  assert.equal(fetched.length, fetchedBefore, 'no prefetch either');
+  link.setAttribute('href', '/b');
+});
+
+test('a document that names a page script of another origin is loaded the normal way, and nothing is imported from there', async () => {
+  await goHome();
+  const importedBefore = imported.length;
+  answer = async (url) => (url === '/b' ? htmlResponse(documentOf({ entry: 'https://cdn.example/b.js' })) : htmlResponse(documents[url]));
+  click(byDataId('to-b'));
+  await until(() => assigned.at(-1) === '/b', 'the normal page load');
+  assert.match(warnings.at(-1), /a page script of another origin/);
+  assert.equal(imported.length, importedBefore);
+  assert.equal(location.pathname, '/', 'the address did not move');
+  restoreAnswers();
+});
+
+test('a swap that fails after the address changed loads the page into that entry (location.replace), so the history has it once', async () => {
+  await goHome();
+  const historyBefore = history.length;
+  const replaced = [];
+  location.replace = (href) => replaced.push(href);
+  entries['/assets/broken.js'] = { page: { head: { title: 'Broken' }, shell, plugins: [() => () => { throw new Error('the plugin broke'); }] }, path: '/broken', spec: div({ id: 'page-broken' }, 'x') };
+  moduleFor['http://localhost/assets/broken.js'] = register('/assets/broken.js');
+  documents['/broken'] = documentOf({ entry: '/assets/broken.js' });
+  currentPage().ui.dispatch('route.go', { href: '/broken' });
+  await until(() => replaced.length === 1, 'the page load into the entry');
+  assert.deepEqual(replaced, ['/broken']);
+  assert.deepEqual(history.slice(historyBefore), ['/broken'], 'one entry, the one the swap pushed');
+  delete location.replace;
+  delete documents['/broken'];
+  setLocation('/');
+  register('/assets/a.js')();
+  await currentPage().ui.settle();
+});
+
+test('back to the page that shows while a back/forward swap still waits stops that swap: the page and the address agree', async () => {
+  await goHome();
+  const before = currentPage();
+  const late = deferred();
+  answer = async (url) => (url === '/b' ? late : htmlResponse(documents[url]));
+  setLocation('/b');
+  for (const listener of [...listeners.popstate]) listener({});
+  await sleep(5);
+  setLocation('/');
+  for (const listener of [...listeners.popstate]) listener({});
+  late.resolve(htmlResponse(documents['/b']));
+  await sleep(20);
+  assert.equal(currentPage().ui, before.ui, 'page A still shows, at the address of page A');
+  assert.equal(location.pathname, '/');
+  restoreAnswers();
+});
+
+test('a page that changed its query is still "this page" for a link to a place on it', async () => {
+  await goHome();
+  const { shellApp } = currentPage();
+  window.history.replaceState(window.history.state, '', '/?tab=2');
+  setLocation('/?tab=2');
+  const link = byDataId('to-home');
+  link.setAttribute('href', '/?tab=2#top');
+  assert.equal(click(link).defaultPrevented, false, 'the browser scrolls; the page is not fetched again');
+  assert.equal(shellApp.softLinkTarget(link).here, true);
+  link.setAttribute('href', '/');
+  setLocation('/');
+});
+
+test('a newer navigation aborts the download of the document an older one still waits for', async () => {
+  await goHome();
+  const signals = [];
+  const late = deferred();
+  answer = async (url, init) => (signals.push([url, init?.signal]), url === '/b' ? late : htmlResponse(documents[url]));
+  click(byDataId('to-b'));
+  await sleep(5);
+  click(byDataId('to-home'));
+  await sleep(20);
+  const [, firstSignal] = signals.find(([url]) => url === '/b');
+  assert.equal(firstSignal?.aborted, true, 'the document of the link left behind is no longer downloaded');
+  late.resolve(htmlResponse(documents['/b']));
+  await sleep(10);
+  assert.equal(location.pathname, '/');
+  restoreAnswers();
+});
+
 test('destroying the shell removes the listeners of the navigation plugin, and a navigation still waiting changes nothing when it ends', async () => {
   const { shellApp } = currentPage();
   const [clicks, pops] = [listeners.click.length, listeners.popstate.length];

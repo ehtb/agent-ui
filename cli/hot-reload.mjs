@@ -130,14 +130,25 @@ export const createHotReload = () => {
       response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
       response.write(`data: ${JSON.stringify({ hello: serverId, build })}\n\n`);
       listeners.add(response);
-      request.on('close', () => listeners.delete(response));
+      response.on('close', () => listeners.delete(response)); // the stream ends when the response does, whatever ended it
       return true;
     },
-    transformHtml: (html) => html.replace('</body>', () => `<script src="${CLIENT_PATH}"></script></body>`),
+    // Before the last </body>: an earlier one may be text in a script or a comment of the page.
+    transformHtml: (html) => {
+      const end = html.lastIndexOf('</body>');
+      const script = `<script src="${CLIENT_PATH}"></script>`;
+      return end < 0 ? html + script : `${html.slice(0, end)}${script}${html.slice(end)}`;
+    },
     publish: (message) => {
       build += 1;
       const payload = { ...message, build };
-      for (const response of listeners) response.write(`data: ${JSON.stringify(payload)}\n\n`);
+      for (const response of listeners) {
+        try {
+          response.write(`data: ${JSON.stringify(payload)}\n\n`);
+        } catch {
+          listeners.delete(response); // a tab that went away while the message was written
+        }
+      }
     },
     close: () => {
       for (const response of listeners) response.end();

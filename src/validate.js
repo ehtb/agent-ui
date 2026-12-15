@@ -1,10 +1,10 @@
 // Static validation of specs, and the machine-readable `grammar`. Runs once at mount and reports every problem as
 // "specPath: problem". Production builds may leave this module out (`validator: 'omit'`); dev builds and tests keep it.
 import { didYouMean } from './messages.js';
-import { BINDING_KEYS, DELEGATED_EVENTS, SVG_SHARED_TAGS, SVG_TAGS, URL_PROPS, describeValue, isBinding, isPlainObject, toArray, matchesArgumentType, isUnsafeUrl, splitRowPath } from './spec-core.js';
+import { BINDING_KEYS, DELEGATED_EVENTS, URL_PROPS, describeValue, isBinding, isPlainObject, toArray, matchesArgumentType, isUnsafeUrl, isUrlAttributeName, splitRowPath, STATE_ELEMENT_ID } from './spec-core.js';
 import { describeUnknownKey } from './error-messages.js';
 import { checkArgumentNames, checkHandlerParts, checkKeyChord, checkUnknownKeys as describeUnknownKeys } from './handler-checks.js';
-import { ATTRIBUTES, ATTRIBUTE_PREFIXES, isPrefixedAttribute, isReservedAttribute, ALLOWED_TAGS, ARGUMENT_TYPES, EACH_KEYS, ELEMENT_KEYS, LABELLED_TAGS, OPERAND_COUNTS, SVG_ATTRIBUTES, SVG_HOLDS, SVG_PARENTS, SVG_TEXT_TAGS, VOID_TAGS, WHEN_KEYS, grammar } from './grammar.js';
+import { SVG_SHARED_TAGS, SVG_TAGS, ATTRIBUTES, ATTRIBUTE_PREFIXES, isPrefixedAttribute, isReservedAttribute, ALLOWED_TAGS, ARGUMENT_TYPES, EACH_KEYS, ELEMENT_KEYS, LABELLED_TAGS, OPERAND_COUNTS, SVG_ATTRIBUTES, SVG_HOLDS, SVG_PARENTS, SVG_TEXT_TAGS, VOID_TAGS, WHEN_KEYS, grammar } from './grammar.js';
 import { ACTION_KEYS, IDENTIFIER, NAMESPACE_KEYS, ROW_STATE_KEY, SHAPE_KEYS, declaredStateKeys, flattenNamespaces, splitStatePath } from './namespaces.js';
 import { findNestingProblem } from './nesting.js';
 
@@ -136,6 +136,7 @@ const checkNamespaces = (namespaces, initialState, problems) => {
       identifierProblem(`${where} derived value`, name, 'It is the second half of "namespace.name" in bindings, so it is letters and digits starting with a lowercase letter.');
       if (typeof compute !== 'function') problems.push(`derive ${namespace}.${name}: must be a function (get) => value`);
       if (name in stateTable) problems.push(`derive ${namespace}.${name}: has the same name as a state key of "${namespace}", and a derived value would silently replace it. Rename one of them`);
+      if (name === ROW_STATE_KEY && definition.rowState !== undefined) problems.push(`derive ${namespace}.${name}: clashes with rowState, which keeps the per-row values in a state key of that name. Rename the derived value`);
     }
     for (const [verb, action] of Object.entries(actionTable)) {
       const name = `${namespace}.${verb}`;
@@ -360,7 +361,7 @@ export const validate = (spec, context = {}) => {
 
   const checkUnknownKeys = (node, allowedKeys, specPath) => problems.push(...describeUnknownKeys(specPath, node, allowedKeys));
 
-  const checkProp = (name, value, specPath, insideEach) => {
+  const checkProp = (name, value, specPath, insideEach, tag) => {
     const propPath = `${specPath}.props.${name}`;
     if (name === 'className') problems.push(`${propPath}: use "class"`);
     if (name === 'htmlFor') problems.push(`${propPath}: use "for"`);
@@ -369,6 +370,7 @@ export const validate = (spec, context = {}) => {
     else if (name !== 'className' && name !== 'htmlFor' && !ATTRIBUTES.includes(name) && !isPrefixedAttribute(name)) {
       problems.push(`${propPath}: unknown attribute "${name}". ${ATTRIBUTE_PREFIXES.some((prefix) => name.startsWith(prefix)) ? 'A data-* or aria-* name needs something after the prefix and no space, quote, <, >, / or =. Write for example data-row-id' : `${didYouMean(name, ATTRIBUTES)}Attributes are the ones of HTML (src/grammar.js, ATTRIBUTES), data-* and aria-*; an attribute that is missing from that list is added there`}`);
     }
+    if (name === 'id' && value === STATE_ELEMENT_ID) problems.push(`${propPath}: the HTML id "${STATE_ELEMENT_ID}" is the framework's: it names the script that carries the state a server rendered, and an element with it would be read in its place. Use another id`);
     if (name === 'soft' && value !== true) return problems.push(`${propPath}: soft is ${JSON.stringify(value)}. Write soft: true on a link, or leave it out (a bound value is not allowed: whether a link is soft is fixed when the page is written)`);
     if (isBinding(value)) return checkBinding(value, propPath, insideEach);
     if (name === 'follow' && typeof value !== 'boolean') return problems.push(`${propPath}: follow is ${JSON.stringify(value)}. Write true, false or a binding such as equals(state('list.draggingId'), item('id'))`);
@@ -376,8 +378,10 @@ export const validate = (spec, context = {}) => {
       problems.push(`${propPath}: must be a literal or a binding${name === 'style' ? ' (build a style string with join)' : ''}`);
     } else if (notJson(value)) {
       problems.push(`${propPath}: ${String(value)} is not a literal. Use a string, a finite number, a boolean or null, or a binding`);
-    } else if (URL_PROPS.includes(name) && isUnsafeUrl(name, value)) {
+    } else if (URL_PROPS.includes(name) && isUnsafeUrl(name, value, tag)) {
       problems.push(`${propPath}: unsafe URL`);
+    } else if (name === 'attributeName' && isUrlAttributeName(value)) {
+      problems.push(`${propPath}: an animation may not change "${value}": its to, from, by or values would be a URL that no check sees (a javascript: link). Animate another attribute, or bind the URL attribute itself to state`);
     }
   };
 
@@ -432,7 +436,7 @@ export const validate = (spec, context = {}) => {
       explicitIds.add(node.id);
     }
     const props = node.props || {};
-    for (const name of Object.keys(props)) checkProp(name, props[name], specPath, insideEach);
+    for (const name of Object.keys(props)) checkProp(name, props[name], specPath, insideEach, node.tag);
     for (const className of Object.keys(node.classes || {})) {
       requireBinding(node.classes[className], `${specPath}.classes.${className}`, insideEach);
     }
@@ -449,6 +453,8 @@ export const validate = (spec, context = {}) => {
       problems.push(`${specPath}: ${node.tag} needs text or aria-label`);
     }
     if (node.tag === 'img' && !('alt' in props)) problems.push(`${specPath}: img needs alt (use "" for decorative images)`);
+    // A frame is a document of its own: assistive technology names it by its title, as it names an image by its alt.
+    if (node.tag === 'iframe' && !('title' in props) && !hasLabel) problems.push(`${specPath}: iframe needs title (what the frame shows, for example title: 'Map of the venue')`);
     if (node.tag === 'svg') {
       const hidden = props['aria-hidden'] === 'true' || props['aria-hidden'] === true;
       // A label alone does not make an svg an image to assistive technology: role 'img' does, and the label is its name.

@@ -245,3 +245,15 @@ test('in Chrome, many page loads in a row do not wait for a connection, and a pa
     project.cleanup();
   }
 });
+
+test('the hot reload script goes before the last </body>, and the output folder is named the same however outDir is written', async () => {
+  const { createHotReload } = await import('../cli/hot-reload.mjs');
+  const { outputFolderName } = await import('../cli/dev.mjs');
+  const hotReload = createHotReload();
+  const html = '<html><body><script>const end = "</body>";</script></body></html>';
+  const changed = hotReload.transformHtml(html);
+  assert.ok(changed.startsWith('<html><body><script>const end = "</body>";</script><script src='), changed);
+  assert.ok(changed.endsWith('</script></body></html>'));
+  hotReload.close();
+  for (const outDir of ['dist', './dist', 'dist/', 'dist/site', undefined]) assert.equal(outputFolderName('/project', outDir), 'dist', String(outDir));
+});

@@ -61,15 +61,20 @@ export const launchBrowser = async () => {
     await new Promise((resolve) => (child.exitCode !== null || child.signalCode !== null ? resolve() : child.once('exit', resolve)));
     rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
+  // Chrome names its port in a file of the profile and on stderr; either is enough. A loaded CI runner can take several seconds to get there,
+  // so wait up to 30 seconds, and stop at once when Chrome has exited.
+  const portOnStderr = () => chromeOutput.match(/DevTools listening on ws:\/\/[^:]+:(\d+)\//)?.[1];
+  const hasExited = () => child.exitCode !== null || child.signalCode !== null;
   let port;
-  for (let attempt = 0; attempt < 100 && !port; attempt++) {
+  for (let attempt = 0; attempt < 300 && !port && !hasExited(); attempt++) {
     const file = join(profile, 'DevToolsActivePort');
-    if (existsSync(file)) port = readFileSync(file, 'utf8').split('\n')[0];
-    else await sleep(100);
+    port = (existsSync(file) && readFileSync(file, 'utf8').split('\n')[0]) || portOnStderr();
+    if (!port) await sleep(100);
   }
   if (!port) {
+    // Read before the cleanup, which stops Chrome itself.
+    const exited = hasExited() ? ` It exited with ${child.exitCode ?? child.signalCode}.` : ' It did not name its debugging port within 30 seconds.';
     await closeAll(cleanups);
-    const exited = child.exitCode !== null || child.signalCode !== null ? ` It exited with ${child.exitCode ?? child.signalCode}.` : '';
     throw new Error(`Chrome (${executable}) did not start.${exited} Set CHROME_PATH to another build, or skip browser tests${chromeOutput ? `. What Chrome said:\n${chromeOutput.trim()}` : ''}`);
   }
 

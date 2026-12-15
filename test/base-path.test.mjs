@@ -57,7 +57,7 @@ test('the build config refuses a base path that is not one, with the form to wri
 for (const dev of [true, false]) {
   test(`dev: ${dev}: app() writes the base before every root-absolute URL it puts in the page, and leaves other URLs alone`, async () => {
     const root = createRoot();
-    const spec = div(null, a({ id: 'home', href: '/' }, 'Home'), a({ id: 'item', href: state('links.item') }, 'Item'), a({ id: 'away', href: 'https://example.com/' }, 'Away'), a({ id: 'top', href: '#top' }, 'Top'), img({ id: 'logo', src: '/logo.png', srcset: '/logo.png 1x, /logo@2x.png 2x', alt: 'Logo' }), form({ id: 'form', action: '/contact' }, 'x'));
+    const spec = div(null, a({ id: 'home', href: '/' }, 'Home'), a({ id: 'item', href: state('links.item') }, 'Item'), a({ id: 'away', href: 'https://example.com/' }, 'Away'), a({ id: 'top', href: '#top' }, 'Top'), img({ id: 'logo', src: '/logo.png', srcset: '/logo.png 1x, /logo@2x.png 2x', alt: 'Logo' }), form({ id: 'form', action: '/contact' }, 'x'), { tag: 'video', id: 'clip', props: { poster: '/poster.png', controls: true, 'aria-label': 'Clip' } });
     const ui = app({ namespaces: { links: { state: { item: '/item/1' }, actions: { set: { args: { href: 'string' }, run: (store, { href }) => store.set('item', href) } } } }, spec, root, dev, basePath: '/shop' });
     const attribute = (id, name) => findElements(root, (element) => element.getAttribute('data-id') === id)[0].getAttribute(name);
     assert.equal(attribute('home', 'href'), '/shop/');
@@ -67,6 +67,7 @@ for (const dev of [true, false]) {
     assert.equal(attribute('logo', 'src'), '/shop/logo.png');
     assert.equal(attribute('logo', 'srcset'), '/shop/logo.png 1x, /shop/logo@2x.png 2x');
     assert.equal(attribute('form', 'action'), '/shop/contact');
+    assert.equal(attribute('clip', 'poster'), '/shop/poster.png', 'a video poster is a URL of the site too');
     ui.dispatch('links.set', { href: '/item/2' });
     await ui.settle();
     assert.equal(attribute('item', 'href'), '/shop/item/2', 'a bound URL gets the base on every change');

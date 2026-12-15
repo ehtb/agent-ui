@@ -4,7 +4,7 @@ import { escapeAttribute, escapeText } from '../src/html-escape.js';
 import { APP_ELEMENT_ID, SHELL_ELEMENT_ID } from '../src/hydrate.js';
 import { MODULE_SCRIPT_START } from '../src/document-markup.js';
 import { removeStateScript } from '../src/document-markup-reader.js';
-import { BODY_END, BODY_START, HEAD_END, HEAD_START, MARKER_ATTRIBUTES, MARKER_BODY, MARKER_HEAD } from '../src/head.js';
+import { BODY_END, BODY_START, HEAD_END, HEAD_START, MARKER_ATTRIBUTES, MARKER_BODY, MARKER_HEAD } from '../src/head-apply.js';
 import { VOID_HEAD_TAGS } from '../src/head-document.js';
 import { escapeRegex } from '../src/url-pattern.js';
 

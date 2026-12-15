@@ -9,13 +9,14 @@
 // states a page of this framework is parsed in: the document the server writes has a doctype.
 
 // The elements whose start tag closes an open `p` ("close a p element" in the standard), among the tags of the grammar.
-const CLOSES_PARAGRAPH = new Set(['address', 'article', 'aside', 'blockquote', 'details', 'dialog', 'div', 'dl', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'header', 'hr', 'li', 'dd', 'dt', 'main', 'nav', 'ol', 'p', 'pre', 'section', 'summary', 'table', 'ul']);
+const CLOSES_PARAGRAPH = new Set(['address', 'article', 'aside', 'blockquote', 'details', 'dialog', 'div', 'dl', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'li', 'dd', 'dt', 'main', 'nav', 'ol', 'p', 'pre', 'section', 'summary', 'table', 'ul']);
 // What ends the search for an open element: the elements a parser keeps a scope boundary at (a table, a cell, a caption), and for a `p` or
 // a `button` also a button (the "button scope").
 const SCOPE_BOUNDARIES = ['table', 'td', 'th', 'caption'];
 // The "special" elements of the standard that stop the search for an open `li`, `dd` or `dt` (the `div`, `p` and `address` do not).
-const SPECIAL = new Set(['article', 'aside', 'blockquote', 'button', 'details', 'dialog', 'dl', 'dd', 'dt', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'header', 'hr', 'li', 'main', 'nav', 'ol', 'pre', 'section', 'select', 'summary', 'table', 'tbody', 'td', 'textarea', 'tfoot', 'th', 'thead', 'tr', 'ul', 'img', 'input', 'br']);
+const SPECIAL = new Set(['article', 'aside', 'blockquote', 'button', 'details', 'dialog', 'dl', 'dd', 'dt', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'iframe', 'li', 'main', 'nav', 'ol', 'pre', 'section', 'select', 'summary', 'table', 'tbody', 'td', 'textarea', 'tfoot', 'th', 'thead', 'tr', 'ul', 'img', 'input', 'br']);
 const TRANSPARENT_FOR_ITEMS = new Set(['div', 'p', 'address']);
+const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
 // The parent a table part needs, and what a table part holds.
 const TABLE_PARENTS = { tr: ['thead', 'tbody', 'tfoot'], td: ['tr'], th: ['tr'], thead: ['table'], tbody: ['table'], tfoot: ['table'], caption: ['table'] };
 const TABLE_CHILDREN = { table: ['caption', 'thead', 'tbody', 'tfoot'], thead: ['tr'], tbody: ['tr'], tfoot: ['tr'], tr: ['td', 'th'] };
@@ -51,7 +52,12 @@ export const findNestingProblem = (child, ancestors) => {
   if (parent in TABLE_CHILDREN && !TABLE_CHILDREN[parent].includes(tag) && !(tag in TABLE_PARENTS) && !(tag === 'input' && child.props?.type === 'hidden')) {
     return { problem: `<${tag}> inside <${parent}>, which holds ${list(TABLE_CHILDREN[parent])} only: the browser moves the element out, in front of the table`, fix: parent === 'tr' ? `Put the <${tag}> inside a <td> or a <th>` : `Put the <${tag}> inside a cell (<td>) or a <caption>, or outside the table` };
   }
-  if (parent === 'select' && tag !== 'option' && tag !== 'hr') return { problem: `<${tag}> inside <select>, which holds <option> only: the browser drops it`, fix: 'Write <option> elements; a group of them is not part of the grammar' };
+  if (parent === 'select' && tag !== 'option' && tag !== 'optgroup' && tag !== 'hr') return { problem: `<${tag}> inside <select>, which holds <option> and <optgroup> only: the browser drops it`, fix: 'Write <option> elements, in an <optgroup label="..."> for a group of them' };
+  if (parent === 'optgroup') {
+    if (tag === 'optgroup') return { problem: '<optgroup> inside <optgroup>: the browser closes the first group before the second starts', fix: 'Write the groups next to each other, inside the <select>' };
+    if (tag !== 'option') return { problem: `<${tag}> inside <optgroup>, which holds <option> only: the browser drops it`, fix: 'Write <option> elements in the group' };
+  }
+  if (tag === 'optgroup' && parent !== 'select') return { problem: `<optgroup> inside <${parent}>: a group of options stands in a <select>, and the browser drops it anywhere else`, fix: 'Write the <optgroup> inside a <select>' };
   if (parent === 'option') return { problem: `<${tag}> inside <option>, which holds text only: the browser drops it`, fix: 'Give the option text, or a label with a binding' };
   if (parent === 'textarea') return { problem: `<${tag}> inside <textarea>, which holds its value as text: the browser reads the markup as text`, fix: 'A textarea has no children: give it its text with the prop value: state(...)' };
   // Elements the parser closes or refuses when another one is open.
@@ -61,7 +67,7 @@ export const findNestingProblem = (child, ancestors) => {
   if (tag === 'a' && reaches(ancestors, 'a', ['td', 'th', 'caption'])) return { problem: '<a> inside <a>: the browser closes the first link before the second starts', fix: 'A link inside a link is not valid HTML: end the outer link first, or make the inner one a button with a handler' };
   if (tag === 'button' && reaches(ancestors, 'button', SCOPE_BOUNDARIES)) return { problem: '<button> inside <button>: the browser closes the first button before the second starts', fix: 'Write the buttons next to each other' };
   if (tag === 'form' && ancestors.includes('form')) return { problem: '<form> inside <form>: the browser ignores the inner <form> tag, so its fields belong to the outer form', fix: 'Write the forms next to each other' };
-  if ((tag === 'h1' || tag === 'h2' || tag === 'h3') && (parent === 'h1' || parent === 'h2' || parent === 'h3')) return { problem: `<${tag}> inside <${parent}>: the browser closes the heading before the next one starts`, fix: 'Write the headings next to each other' };
+  if (HEADINGS.has(tag) && HEADINGS.has(parent)) return { problem: `<${tag}> inside <${parent}>: the browser closes the heading before the next one starts`, fix: 'Write the headings next to each other' };
   for (const [item, counterparts] of [['li', ['li']], ['dd', ['dd', 'dt']], ['dt', ['dd', 'dt']]]) {
     if (tag !== item) continue;
     for (let index = ancestors.length - 1; index >= 0; index--) {

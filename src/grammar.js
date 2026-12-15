@@ -1,22 +1,40 @@
 // The tables of the grammar, written once. The validator (src/validate.js), the builders' call-site checks (src/spec-checks.js),
 // the JSON Schema (src/spec-schema.js) and the `grammar` export all read these, so a new tag, operator or key is one edit and the
 // copies cannot disagree. Pure data: this module is reached only by the development checks, and production builds leave them out.
-import { BINDING_KEYS, DELEGATED_EVENTS, ELEMENT_FIELDS, KEY_EVENTS, SVG_SHARED_TAGS, SVG_TAGS } from './spec-core.js';
+import { BINDING_KEYS, CAPTURED_EVENTS, DELEGATED_EVENTS, ELEMENT_FIELDS, KEY_EVENTS } from './spec-core.js';
 import { IDENTIFIER } from './namespaces.js';
 
+// SVG: the elements of the SVG standard that draw, group, paint, filter or animate, written in the case the standard uses (the tag of an
+// element is its name). The runtime makes the svg and everything inside it, up to a foreignObject, in the SVG namespace (src/ui.js): that is
+// right because the validator holds an svg to these tags and puts none of them outside one (src/validate.js). `a` is both an HTML and an
+// SVG element: it is an SVG one inside an svg (`SVG_SHARED_TAGS`). Not in the grammar, on purpose: `script`, `style`, `switch` and the
+// elements the standard has deprecated.
+export const SVG_TAGS = (
+  'svg g defs symbol use foreignObject ' +
+  'path circle ellipse rect line polyline polygon image ' +
+  'text tspan textPath title desc ' +
+  'linearGradient radialGradient stop pattern clipPath mask marker ' +
+  'filter feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood ' +
+  'feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence ' +
+  'animate animateMotion animateTransform set mpath'
+).split(' ');
+export const SVG_SHARED_TAGS = ['a'];
+
 export const ALLOWED_TAGS = (
-  'div span p h1 h2 h3 ul ol li button input label a section header footer main nav form select option textarea ' +
-  'strong em b i small code pre blockquote hr br img table thead tbody tfoot tr th td caption dl dt dd ' +
+  'div span p h1 h2 h3 h4 h5 h6 ul ol li button input label a section header footer main nav form select option optgroup textarea ' +
+  'strong em b i small code pre blockquote hr br img picture source canvas video audio iframe table thead tbody tfoot tr th td caption dl dt dd ' +
   'details summary dialog aside article fieldset legend figure figcaption progress time'
 ).split(' ').concat(SVG_TAGS);
 // Tags that cannot have children. (src/server-dom.js writes more tags without a closing tag: that is about HTML text, this is about the grammar.)
-export const VOID_TAGS = ['input', 'img', 'hr', 'br'];
+// An iframe is not void in HTML, but a parser reads what is written inside it as text, never as elements: in the grammar it holds nothing.
+export const VOID_TAGS = ['input', 'img', 'hr', 'br', 'source', 'iframe'];
 export const LABELLED_TAGS = ['input', 'select', 'textarea', 'progress'];
 export const MODIFIER_ORDER = ['Control', 'Alt', 'Shift', 'Meta'];
 // Operand count allowed for list operators: [minimum, maximum]. Operators not listed here take exactly one operand.
 export const OPERAND_COUNTS = { equals: [2, 2], greaterThan: [2, 2], lessThan: [2, 2], and: [2, Infinity], or: [2, Infinity], join: [1, Infinity] };
 // What windowEvents may listen to: the events a spec's `on` delegates, and the ones that only the window or the document receive.
-export const WINDOW_EVENTS = [...DELEGATED_EVENTS, 'resize', 'scroll', 'online', 'offline', 'visibilitychange', 'hashchange', 'popstate', 'focus', 'blur', 'pagehide', 'pageshow', 'beforeunload'];
+// (Not the captured ones: a details, a dialog or a popover sends them, never the window.)
+export const WINDOW_EVENTS = [...DELEGATED_EVENTS.filter((type) => !CAPTURED_EVENTS.includes(type)), 'resize', 'scroll', 'online', 'offline', 'visibilitychange', 'hashchange', 'popstate', 'focus', 'blur', 'pagehide', 'pageshow', 'beforeunload'];
 // The attributes of the SVG tags, checked by name and not by element (`r` is on any of them, as are `path`, which only animateMotion reads, and `z`,
 // which only the light sources read): the standard says where each one is read, the validator says where it is written at all. (They also take href, width, height, type, class, style and the global attributes below, written once
 // in ATTRIBUTES). They belong on an SVG tag only, and are written in the case the SVG standard uses: an HTML parser puts the case back on
@@ -107,12 +125,13 @@ export const ATTRIBUTES = (
   'autocomplete autocapitalize accept capture form formaction formmethod formnovalidate formtarget list open label novalidate method action enctype target ' +
   'href rel download hreflang ping referrerpolicy src alt width height loading decoding fetchpriority srcset sizes crossorigin usemap ismap ' +
   'colspan rowspan headers scope span abbr datetime cite start reversed high low optimum dirname media ' +
+  'controls autoplay loop muted playsinline poster preload sandbox allow allowfullscreen ' +
   'follow soft focus'
 ).split(' ').concat(SVG_ATTRIBUTES);
 export const ATTRIBUTE_PREFIXES = ['data-', 'aria-'];
 // data-* and aria-* names end up as markup: something must follow the prefix, and no space, quote, <, >, / or = may.
 export const isPrefixedAttribute = (name) => ATTRIBUTE_PREFIXES.some((prefix) => name.startsWith(prefix) && name.length > prefix.length && !/[\s"'<>/=]/.test(name));
-// data-agent-ui-* names are the framework's: they mark what a server wrote into the head and the end of the body (src/head.js), and a
+// data-agent-ui-* names are the framework's: they mark what a server wrote into the head and the end of the body (src/head-apply.js), and a
 // soft navigation reads and replaces exactly those, so an element of a view must not carry one.
 export const isReservedAttribute = (name) => name.startsWith('data-agent-ui-');
 export const ARGUMENT_TYPES = ['string', 'number', 'boolean', 'json'];

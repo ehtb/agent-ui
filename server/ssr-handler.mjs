@@ -144,6 +144,37 @@ const checkBodyHeaders = (headers, maximumBytes) => {
 const JSON_TYPE = /^application\/(?:[\w.+-]+\+)?json(?:\s*;.*)?$/i;
 const FORM_TYPE = /^application\/x-www-form-urlencoded(?:\s*;.*)?$/i;
 
+// The fields of a URL-encoded form: { name: value } of strings, and a list of the values, in order, for a name sent more than once (a
+// group of checkboxes), which a plain object would reduce to its last value.
+const readForm = (params) => {
+  const form = Object.create(null);
+  for (const name of new Set(params.keys())) {
+    const values = params.getAll(name);
+    form[name] = values.length === 1 ? values[0] : values;
+  }
+  return { ...form };
+};
+
+// A request that another site's page sends here arrives with the visitor's cookies, and a browser sends some without asking the server first
+// (no CORS preflight): a form (URL-encoded, multipart, text/plain) and a body-less POST. Those are refused when they come from another site, so
+// a page of another site cannot act in the visitor's name. Only JSON is let through: a browser asks the server before it sends JSON to another
+// site, and the host's CORS answer decides. A browser says where a request comes from in Sec-Fetch-Site: "same-origin" and "none" (typed or
+// bookmarked) are this site, "cross-site" is not, and "same-site" (a sibling subdomain, or http for https) is judged by its Origin, which must
+// be this host. A request without Sec-Fetch-Site is judged by its Origin too; one without either is a client of the API, not a page.
+export const isCrossSiteRequest = (headers) => {
+  if (JSON_TYPE.test(String(headers['content-type'] ?? '').trim())) return false;
+  const site = String(headers['sec-fetch-site'] ?? '').toLowerCase();
+  if (site === 'same-origin' || site === 'none') return false;
+  if (site === 'cross-site') return true;
+  const origin = headers.origin;
+  if (origin === undefined) return false; // no browser said where it comes from: a client of the API, not a page
+  try {
+    return new URL(origin).host.toLowerCase() !== String(headers.host ?? '').toLowerCase();
+  } catch {
+    return true; // "null" (a sandboxed frame, a file) is no origin of this site
+  }
+};
+
 const parseBody = (headers, text) => {
   if (!text) return {};
   const contentType = String(headers['content-type'] ?? '').trim();
@@ -155,7 +186,7 @@ const parseBody = (headers, text) => {
       throw bodyError(400, error.message);
     }
   }
-  if (FORM_TYPE.test(contentType)) return Object.fromEntries(new URLSearchParams(text));
+  if (FORM_TYPE.test(contentType)) return readForm(new URLSearchParams(text));
   if (contentType.toLowerCase().startsWith('multipart/form-data')) {
     throw bodyError(415, 'multipart/form-data is not supported by createSsrHandler. Parse the upload in the host server and pass the parsed value as `request.body`, or receive the file in a route of the host');
   }
@@ -223,6 +254,7 @@ export const createSsrHandler = async (options = {}) => {
   const templateFor = (page) => templates.get(page.name);
   const api = config.api ? await createApiFor({ config, root }) : null;
   const apiPrefix = `${api?.apiBase ?? '/api'}/`;
+  const apiRoot = apiPrefix.slice(0, -1); // "/api" itself belongs to the API too
   const fetchFunction = config.fetchFunction;
   const basePath = config.basePath ?? '';
   if (!isBasePath(basePath)) fail('createSsrHandler', `config.basePath ${preview(basePath)} is not allowed`, BASE_PATH_ADVICE);
@@ -299,11 +331,12 @@ export const createSsrHandler = async (options = {}) => {
   // JSON endpoints and plain form posts, before page rendering.
   const intercept = async (request, context, send) => {
     const { pathname } = context;
-    if (!api || (context.method !== 'POST' && !pathname.startsWith(apiPrefix))) return false;
+    if (!api || (context.method !== 'POST' && !pathname.startsWith(apiPrefix) && pathname !== apiRoot)) return false;
     // Any method but GET and HEAD may carry a body (POST, PUT, PATCH, DELETE).
     const hasBody = context.method !== 'GET' && context.method !== 'HEAD';
     let body = {};
     try {
+      if (hasBody && isCrossSiteRequest(context.headers)) throw bodyError(403, 'a request from another site that is not JSON is refused (Sec-Fetch-Site or Origin): a browser sends it with the visitor\'s cookies without asking. Send it from a page of this site, or as JSON, which CORS decides on');
       if (hasBody && request.body !== undefined) body = request.body;
       else if (hasBody) {
         checkBodyHeaders(context.headers, maxBodyBytes);
@@ -311,7 +344,9 @@ export const createSsrHandler = async (options = {}) => {
       }
     } catch (error) {
       const status = error.bodyStatus ?? 400;
-      await send(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify({ message: error.message }));
+      // A form a browser posted shows the answer as a page: it gets the reason as text. A client of the API gets JSON.
+      if (FORM_TYPE.test(String(context.headers['content-type'] ?? '').trim())) await send(status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }, error.message);
+      else await send(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify({ message: error.message }));
       return true;
     }
     try {
@@ -459,7 +494,7 @@ export const createSsrHandler = async (options = {}) => {
           if (isGone()) return; // a transform that awaited the network may have outlived the visitor
           // The whole body is known, so the answer says its length rather than arriving chunked. 204 and 304 carry no body and no length.
           response.writeHead(status, status === 204 || status === 304 ? responseHeaders : { ...responseHeaders, 'content-length': Buffer.byteLength(responseBody) });
-          response.end(responseBody);
+          response.end(status === 204 || status === 304 ? undefined : responseBody);
         } catch (error) {
           if (isGone()) return;
           reportError(error, requestContext);

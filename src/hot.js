@@ -22,7 +22,9 @@ export const exposeHot = ({ entries, getCurrent }) => {
       const running = getCurrent();
       const entry = entries.get(url);
       if (!running || !entry) throw new Error(`hot swap: no page was registered by ${url}`);
-      const state = running.ui.state();
+      // route.destination is a request to go elsewhere that was already carried out (or refused): the new page must not make it again.
+      const { route: { destination, ...route } = {}, ...state } = running.ui.state();
+      if (Object.keys(route).length) state.route = route;
       running.ui.destroy();
       running.entry = entry;
       const environment = { ...browserEnvironment({ dev: running.dev, basePath: running.basePath }), root: running.slot, shell: running.shellApp };
@@ -30,7 +32,8 @@ export const exposeHot = ({ entries, getCurrent }) => {
         running.ui = entry.mount({ ...environment, initialState: state });
       } catch (error) {
         console.warn(`[agent-ui] hot update: the page did not accept the state it had (${String(error?.message ?? error).split('\n')[0]}), so it starts afresh`);
-        running.ui = entry.mount(environment);
+        // Afresh: not from the state the document was loaded with, which is older than everything the visitor did since.
+        running.ui = entry.mount({ ...environment, initialState: {}, serverRendered: false });
       }
       return running.ui;
     },

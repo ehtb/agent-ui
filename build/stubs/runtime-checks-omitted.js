@@ -1,5 +1,10 @@
 // Production stand-in for src/runtime-checks.js (see build/presets.mjs): the runtime keeps its behavior and skips the
 // development checks. Every export of the real module exists here, so imports stay valid.
+export const checkAppOptions = () => {};
+export const freezeDeep = (value) => value;
+export const checkPlugin = () => {};
+export const checkResourcesLoaded = () => {};
+export const checkOwnedOnce = () => {};
 export const checkAdopt = () => {};
 export const checkBasePath = () => {};
 export const checkPropertyHandler = () => {};

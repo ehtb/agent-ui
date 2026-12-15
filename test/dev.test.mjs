@@ -159,3 +159,138 @@ test('the dev server rebuilds when a module deep in the pages changes, and when 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('agent-ui dev renders a page on the server, answers the API and a form, and renders an edit with the new modules', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'agent-ui-dev-ssr-'));
+  const write = (path, text) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  mkdirSync(join(root, 'node_modules/@ehtb'), { recursive: true });
+  symlinkSync(repository, join(root, 'node_modules/@ehtb/agent-ui'));
+  write('package.json', '{"name":"dev-ssr","private":true,"type":"module"}');
+  write('build.config.mjs', `
+    import { frameworkBuildOptions } from '@ehtb/agent-ui/build/presets.mjs';
+    export default ({ dev }) => ({ ...frameworkBuildOptions({ dev, projectRoot: import.meta.dirname }), outDir: 'dist', api: 'api.js' });
+  `);
+  write('api.js', `
+    import { answer } from './src/answer.js';
+    export const createApi = () => ({
+      handle: ({ pathname }) => (pathname.startsWith('/api/') ? { status: 200, body: { answer } } : null),
+      handleForm: ({ form }) => ({ redirect: '/?name=' + encodeURIComponent(form.name) }),
+    });
+  `);
+  write('src/answer.js', 'export const answer = 1;\n');
+  write('pages/page.js', "export const page = { head: { title: 'Home' } };\n");
+  write('pages/view.js', "import { message } from '../src/message.js';\nexport const view = { tag: 'p', id: 'message', children: message };\n");
+  write('src/message.js', "export const message = 'first render';\n");
+  const dev = await startDev({ root, port: 0, quiet: true });
+  const base = `http://127.0.0.1:${dev.server.address().port}`;
+  const text = async (path, init) => {
+    const response = await fetch(`${base}${path}`, { redirect: 'manual', ...init });
+    return { status: response.status, type: response.headers.get('content-type'), location: response.headers.get('location'), body: await response.text() };
+  };
+  try {
+    const page = await text('/');
+    assert.equal(page.status, 200);
+    assert.match(page.body, /<p data-id="message">first render<\/p>/, 'the markup was written by the server');
+    assert.match(page.body, /<script src="\/__dev\/client\.js"><\/script><\/body>/, 'and the page has the hot reload script');
+    assert.deepEqual(JSON.parse((await text('/api/anything')).body), { answer: 1 });
+    const posted = await text('/', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'name=Ada' });
+    assert.equal(posted.status, 303);
+    assert.equal(posted.location, '/?name=Ada');
+    assert.equal((await text('/assets/no-such-file.js')).status, 404, 'what is not the renderer\'s is the build\'s');
+    assert.equal((await text('/__dev/client.js')).status, 200);
+
+    await sleep(300); // a file system watcher can miss a change made in the first instants after it was created
+    write('src/message.js', "export const message = 'second render';\n");
+    write('src/answer.js', 'export const answer = 2;\n');
+    let latest = '';
+    await waitFor(() => (text('/').then((answer) => (latest = answer.body)), /second render/.test(latest)), 'the server render after the edit');
+    assert.deepEqual(JSON.parse((await text('/api/anything')).body), { answer: 2 }, 'the API answers with the edited module');
+  } finally {
+    dev.stop();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the dev server passes a renderer answer on: a page gets the hot reload script, a 204 or a HEAD gets nothing, a renderer that dies mid-answer closes it', async () => {
+  const { createServer, request: httpRequest } = await import('node:http');
+  const { forwardToRenderer } = await import('../cli/dev.mjs');
+  const answers = {
+    '/page': (response) => response.writeHead(200, { 'content-type': 'TEXT/HTML; charset=utf-8' }).end('<html><body>page</body></html>'),
+    '/empty': (response) => response.writeHead(204, { 'content-type': 'text/html' }).end(),
+    '/dies': (response) => {
+      response.writeHead(200, { 'content-type': 'text/html' });
+      response.write('<html><body>half');
+      setTimeout(() => response.socket.destroy(), 20);
+    },
+    '/next': (response) => response.writeHead(404, { 'x-agent-ui-dev-next': '1' }).end(),
+  };
+  const renderer = createServer((request, response) => answers[request.url](response));
+  await new Promise((done) => renderer.listen(0, '127.0.0.1', done));
+  const outcomes = [];
+  const front = createServer(async (request, response) => {
+    const answered = await forwardToRenderer({ port: renderer.address().port }, 'token', request, response, (html) => html.replace('</body>', '<script src="/__dev/client.js"></script></body>'));
+    outcomes.push([request.url, answered]);
+    if (!answered) response.writeHead(404).end('from the files');
+  });
+  await new Promise((done) => front.listen(0, '127.0.0.1', done));
+  const fetchRaw = (path, method = 'GET') =>
+    new Promise((done) => {
+      const sent = httpRequest({ host: '127.0.0.1', port: front.address().port, path, method }, (answer) => {
+        let body = '';
+        answer.on('data', (part) => (body += part));
+        answer.on('end', () => done({ status: answer.statusCode, headers: answer.headers, body }));
+        answer.on('error', () => done({ status: answer.statusCode, broken: true, body }));
+      });
+      sent.on('error', () => done({ broken: true }));
+      sent.end();
+    });
+  try {
+    const page = await fetchRaw('/page');
+    assert.match(page.body, /<script src="\/__dev\/client\.js"><\/script><\/body>/, 'a content type in capitals is HTML too');
+    assert.equal(page.headers['content-length'], String(Buffer.byteLength(page.body)));
+    const empty = await fetchRaw('/empty');
+    assert.equal(empty.status, 204);
+    assert.equal(empty.body, '');
+    assert.equal(empty.headers['content-length'], undefined, 'a 204 has no body to add a script to');
+    assert.equal((await fetchRaw('/page', 'HEAD')).body, '');
+    assert.equal((await fetchRaw('/next')).body, 'from the files');
+    const dies = await fetchRaw('/dies');
+    assert.deepEqual([dies.status, dies.body], [404, 'from the files'], 'a page is sent whole or not at all: nothing was sent yet, so the files answer');
+    await new Promise((done) => setTimeout(done, 50));
+    assert.deepEqual(outcomes.map(([path]) => path).sort(), ['/dies', '/empty', '/next', '/page', '/page'], `every forward settled: ${JSON.stringify(outcomes)}`);
+  } finally {
+    front.closeAllConnections();
+    front.close();
+    renderer.closeAllConnections();
+    renderer.close();
+  }
+});
+
+test('a dev server that was stopped builds nothing more, also when a change was waiting', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'agent-ui-dev-stop-'));
+  const write = (path, text) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  mkdirSync(join(root, 'node_modules/@ehtb'), { recursive: true });
+  symlinkSync(repository, join(root, 'node_modules/@ehtb/agent-ui'));
+  write('package.json', '{"name":"dev-stop","private":true,"type":"module"}');
+  write('build.config.mjs', `
+    import { frameworkBuildOptions } from '@ehtb/agent-ui/build/presets.mjs';
+    export default ({ dev }) => ({ ...frameworkBuildOptions({ dev, projectRoot: import.meta.dirname }), outDir: 'dist' });
+  `);
+  write('pages/page.js', "export const page = { head: { title: 'Home' } };\n");
+  write('pages/view.js', "export const view = { tag: 'p', id: 'message', children: 'hi' };\n");
+  const dev = await startDev({ root, port: 0, quiet: true });
+  try {
+    dev.stop();
+    writeFileSync(join(root, 'dist/stop-marker'), 'x'); // a build would delete the output directory first
+    await dev.rebuild();
+    assert.ok(existsSync(join(root, 'dist/stop-marker')), 'a rebuild after stop() built again');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

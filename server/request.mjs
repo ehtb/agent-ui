@@ -59,15 +59,18 @@ export const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 export const isAllowedHost = (request, hosts) => {
   if (!hosts) return true;
   if (!Array.isArray(hosts)) return false; // a string that slipped past checkHosts: refuse rather than compare substrings
+  const host = request.headers.host;
+  // A Host header is a host and an optional port: user info ("a@localhost"), a path or a query would make the URL parser read another host.
+  if (typeof host !== 'string' || !/^[^@/?#\\\s]+$/.test(host)) return false;
   try {
-    return hosts.includes(new URL(`http://${request.headers.host}`).hostname.toLowerCase());
+    return hosts.includes(new URL(`http://${host}`).hostname.toLowerCase());
   } catch {
     return false; // no Host header, or one that is not a host
   }
 };
 
 // The hosts a server listening on `address` answers to: this machine's names for a loopback address, any for the rest.
-export const hostsFor = (address) => (['127.0.0.1', 'localhost', '::1'].includes(address) ? LOOPBACK_HOSTS : null);
+export const hostsFor = (address) => (['127.0.0.1', 'localhost', '::1', '::ffff:127.0.0.1'].includes(String(address).toLowerCase()) ? LOOPBACK_HOSTS : null);
 
 // Checks the `hosts` option once, when the handler is created, so a string (or a list with a non-string) is refused at startup
 // instead of being compared as a substring on every request.
@@ -76,5 +79,5 @@ export const checkHosts = (hosts, where) => {
   if (!Array.isArray(hosts) || hosts.some((host) => typeof host !== 'string' || !host)) {
     fail(where, `"hosts" is ${JSON.stringify(hosts)}, not a list of host names`, 'Pass a list such as hostsFor("127.0.0.1") (localhost, 127.0.0.1, [::1]), hosts: ["example.com"], or null to answer any Host header');
   }
-  return hosts;
+  return hosts.map((host) => host.toLowerCase()); // a Host header is compared in lower case, so the list is too
 };

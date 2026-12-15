@@ -19,6 +19,9 @@ const pagesDirectory = join(siteRoot, 'pages');
 const publicDirectory = join(siteRoot, 'public');
 
 const read = (path) => readFile(path, 'utf8');
+// Data written into a generated module, as a JavaScript literal. The bundler refuses the text "\u27e6module:" or
+// "\u27e6dynamic:" in a source (its own import marker), and docs/BUILD.md quotes it, so the bracket is escaped.
+const asModuleData = (value) => JSON.stringify(value).replaceAll('\u27e6', '\\u27e6');
 const writeIfChanged = async (path, text) => {
   try {
     if ((await read(path)) === text) return;
@@ -224,7 +227,7 @@ const main = async () => {
     }
   }
 
-  await writeIfChanged(join(generatedDirectory, 'docs.js'), `export const documents = ${JSON.stringify(documents)};\n`);
+  await writeIfChanged(join(generatedDirectory, 'docs.js'), `export const documents = ${asModuleData(documents)};\n`);
   await writeDocPages();
 
   const cookbookDirectory = join(contentRoot, 'cookbook');
@@ -244,16 +247,16 @@ const main = async () => {
     recipes.push({ name: recipe.name, title: recipe.title, use: recipe.use, files });
   }
 
-  await writeIfChanged(join(generatedDirectory, 'cookbook.js'), `export const recipes = ${JSON.stringify(recipes)};\n`);
+  await writeIfChanged(join(generatedDirectory, 'cookbook.js'), `export const recipes = ${asModuleData(recipes)};\n`);
   await writeIfChanged(
     join(generatedDirectory, 'cookbook-meta.js'),
-    `export const recipeMeta = ${JSON.stringify(recipes.map(({ name, title }) => ({ name, title })))};\nexport const recipeTitles = ${JSON.stringify(Object.fromEntries(recipes.map((recipe) => [recipe.name, recipe.title])))};\n`,
+    `export const recipeMeta = ${asModuleData(recipes.map(({ name, title }) => ({ name, title })))};\nexport const recipeTitles = ${asModuleData(Object.fromEntries(recipes.map((recipe) => [recipe.name, recipe.title])))};\n`,
   );
   await writeRecipePages(recipes);
 
   const examplesMarkdown = await read(join(contentRoot, 'examples/README.md'));
   const examples = parseExamples(examplesMarkdown);
-  await writeIfChanged(join(generatedDirectory, 'examples.js'), `export const examples = ${JSON.stringify(examples)};\n`);
+  await writeIfChanged(join(generatedDirectory, 'examples.js'), `export const examples = ${asModuleData(examples)};\n`);
 
   searchIndex.push(
     {
@@ -314,7 +317,7 @@ ${pagePaths.map((path) => `  <url><loc>${siteUrl}${path === '/' ? '/' : `${path}
 
   await writeIfChanged(
     join(generatedDirectory, 'site-meta.js'),
-    `export const siteMeta = ${JSON.stringify({
+    `export const siteMeta = ${asModuleData({
       version: frameworkPackage.version,
       docs: docs.length,
       recipes: recipes.length,

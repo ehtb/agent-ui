@@ -17,7 +17,7 @@
 //   export default expression;                   default export (a named function or class declaration keeps its name)
 // Not supported (reported with the file name): default imports/exports in the project's own files, `export * from` (list the names),
 // `export let/var` (imports are bound once, so exported bindings must not be reassigned), destructuring
-// exports, bare specifiers that cannot be resolved to a package file (see resolve-package.mjs), and import cycles.
+// exports (also after a comma: `export const a = 1, { b } = c`), import() of a stylesheet, the bundler's own marker text, bare specifiers that cannot be resolved to a package file (see resolve-package.mjs), and import cycles.
 // Statements must start at the beginning of a line.
 // Comments, strings, template literals and regular expressions are skipped when statements are looked for.
 
@@ -46,11 +46,48 @@ const freeDefaultLocal = (maskedSource) => {
 const EXPORT_LIST = /^export\s*\{([^}]*)\}[ \t]*;?[ \t]*$/gm;
 const EXPORT_DECLARATION = /^export\s+(async\s+function\*?|function\*?|class|const|let|var)\s*([\w$]*)/gm;
 // All of these run on the masked copy (see maskNonCode), where comments and the text of strings are blanked to spaces.
-const DYNAMIC_IMPORT = /\bimport\(\s*(['"])[ ]*\1\s*\)/g;
+const DYNAMIC_IMPORT = /(?<![.$\w])import\(\s*(['"])[ ]*\1\s*\)/g;
 
 // Markers are replaced during code generation, when the chunk layout (and so every variable name) is known.
+// The names that the declaration starting at `from` in `masked` (strings, comments and regular expressions blanked) declares after its first
+// one: `export const a = 1, b = 2` declares b too. The declaration ends at a semicolon at its own level, or at a line break there that no
+// comma or operator joins to the next line. `{ index, name }` per name; name is null for a destructuring one (`, { c } = d`).
+const moreDeclaredNames = (masked, from) => {
+  const names = [];
+  let depth = 0;
+  for (let index = from; index < masked.length; index++) {
+    const character = masked[index];
+    if (character === '(' || character === '[' || character === '{') depth++;
+    else if (character === ')' || character === ']' || character === '}') {
+      if (--depth < 0) break;
+    } else if (depth === 0) {
+      if (character === ',') names.push({ index, name: /^\s*([A-Za-z_$][\w$]*)\s*(?==|,|;|$)/m.exec(masked.slice(index + 1, index + 300))?.[1] ?? null });
+      else if (character === ';') break;
+      else if (character === '\n' && endsAtLineBreak(masked, from, index)) break;
+    }
+  }
+  return names;
+};
+
+// Whether the line break at `index` ends the declaration, as automatic semicolon insertion decides: a next line that starts a statement
+// ends it, one that starts with an operator that continues the expression (`+ 2`, `.map(...)`, `, b = 3`) does not; then a line that ends
+// with an operator or a comma goes on, and one that ends with a value does not. A regular expression literal (masked to `/   /flags`) and a
+// postfix `++` or `--` end with characters that are operators elsewhere, and are values here.
+const STATEMENT_START = /^(?:const|let|var|function|class|export|import|if|for|while|do|return|switch|try|throw)\b/;
+const endsAtLineBreak = (masked, from, index) => {
+  const next = masked.slice(index + 1, index + 200).trimStart();
+  if (STATEMENT_START.test(next) || next.startsWith('++') || next.startsWith('--')) return true;
+  if (/^(?:[,.?:+\-*/%&|^<>=]|in\b|instanceof\b)/.test(next)) return false;
+  const before = masked.slice(Math.max(from, index - 200), index).trimEnd();
+  if (/(?:\+\+|--)$/.test(before) || /\/ *\/[a-z]*$/.test(before)) return true;
+  return !/[=,(\[{?:+\-*/%&|^<>!~]$/.test(before);
+};
+
 export const moduleMarker = (modulePath) => `⟦module:${modulePath}⟧`;
 export const dynamicImportMarker = (modulePath) => `⟦dynamic:${modulePath}⟧`;
+// A value written into a generated module as data (a page's finished spec, a shell's content): JSON, with the marker's bracket escaped, so
+// a text that quotes the marker (a page about the bundler) is kept as written and not read as an import.
+export const moduleData = (value) => JSON.stringify(value).replaceAll('⟦', '\\u27e6');
 
 const countLines = (text) => text.split('\n').length - 1;
 
@@ -89,7 +126,12 @@ const parseNamedBindings = (text) =>
 // re-exports it: `{ path, name }` of the module that defines it, or null. A named import of a re-exported name is then written against
 // that module, and the module it was imported from is a dependency only if something else is imported from it.
 export const parseModule = ({ path, sourceText: rawSourceText, resolveImport, resolveDefining = () => null, inPackage = false }) => {
-  const sourceText = rawSourceText.replace(/\r\n/g, '\n'); // the statement patterns end at a newline: a file saved with CRLF reads as LF (same lines)
+  // The bundler writes ⟦module:path⟧ and ⟦dynamic:path⟧ where an import was, and replaces them in the finished chunk: the same text in the
+  // module's own source would be replaced too. (Write the bracket as \u27e6 in a string that needs it.)
+  const markerAt = rawSourceText.search(/⟦(?:module|dynamic):/);
+  if (markerAt >= 0) throw new BuildError(`${path}:${lineOf(rawSourceText, markerAt)}: the text "⟦module:" or "⟦dynamic:" is the bundler's own marker for an import. Write the bracket as \\u27e6 in that string`);
+  // A byte order mark is not code: left in front of `import`, the first statement would not be found.
+  const sourceText = rawSourceText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'); // the statement patterns end at a newline: a file saved with CRLF reads as LF (same lines)
   const masked = maskNonCode(sourceText);
   if (!inPackage) {
     const defaultImport = DEFAULT_IMPORT.exec(masked);
@@ -217,6 +259,13 @@ export const parseModule = ({ path, sourceText: rawSourceText, resolveImport, re
     }
     if (exportedBindings.has(name)) throw new BuildError(`${path}:${line}: duplicate export ${name}. Export each name once`);
     exportedBindings.set(name, name);
+    // `export const a = 1, b = 2` exports b too.
+    for (const more of kind === 'const' ? moreDeclaredNames(masked, found.index + statement.length) : []) {
+      const moreLine = lineOf(sourceText, more.index);
+      if (!more.name) throw new BuildError(`${path}:${moreLine}: destructuring exports are not supported. Export each name on its own: export const a = ...; export const b = ...`);
+      if (exportedBindings.has(more.name)) throw new BuildError(`${path}:${moreLine}: duplicate export ${more.name}. Export each name once`);
+      exportedBindings.set(more.name, more.name);
+    }
     const keyword = statement.match(/^export\s+/)[0];
     edits.push({ from: found.index, to: found.index + keyword.length, text: emptied(keyword) });
   }
@@ -245,6 +294,7 @@ export const parseModule = ({ path, sourceText: rawSourceText, resolveImport, re
     const specifier = sourceText.slice(specifierStart, found.index + found[0].lastIndexOf(found[1]));
     if (/[\n]/.test(specifier) || specifier.length === 0) continue;
     const importedPath = resolveImportAt(specifier, lineOf(sourceText, found.index));
+    if (importedPath.endsWith('.css')) throw new BuildError(`${path}:${lineOf(sourceText, found.index)}: a stylesheet cannot be loaded with import() (${specifier}). Write import '${specifier}'; at the top of the module, or link it from page.css`);
     if (!dynamicDependencies.includes(importedPath)) dynamicDependencies.push(importedPath);
     edits.push({ from: found.index, to: found.index + found[0].length, text: `${dynamicImportMarker(importedPath)}${emptied(found[0])}` }); // the lines the call spanned stay, so a source map stays true
   }

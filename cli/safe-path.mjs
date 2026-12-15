@@ -2,7 +2,7 @@
 //
 // A plain `startsWith(directory)` is not enough: with the directory "/site/dist" it admits "/site/dist-secret/key". The
 // check here compares whole path segments (through path.relative), so only the directory itself and what is below it
-// pass. Symbolic links inside the directory are followed as they are: do not put links to private files in it.
+// pass. A symbolic link is not resolved here (the path may not exist); the static handler checks the real path of the file it sends.
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { parseRequestUrl } from '../server/request.mjs';
 
@@ -16,6 +16,12 @@ export const resolveInside = (directory, requestedPath) => {
   if (inside === '') return full;
   if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return null;
   return full;
+};
+
+// True when `path` is `directory` or below it, compared by whole segments (both absolute; the static handler passes real paths).
+export const isInside = (directory, path) => {
+  const inside = relative(directory, path);
+  return inside === '' || (inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside));
 };
 
 // Decodes the path of a request URL. Throws a BadRequestError (answer 400) for malformed percent-encoding.

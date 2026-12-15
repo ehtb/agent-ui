@@ -6,116 +6,164 @@
 // regular expression literals and comments, which is all that is needed to remove comments and indentation without
 // changing meaning. Newlines are kept, so automatic semicolon insertion behaves exactly as before.
 
-const REGEX_AFTER_WORDS = new Set(['return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'throw', 'new', 'else', 'do', 'yield', 'await']);
+const REGEX_AFTER_WORDS = new Set(['return', 'typeof', 'case', 'in', 'delete', 'void', 'throw', 'new', 'else', 'do', 'yield', 'await']);
 const REGEX_AFTER_CHARACTERS = '(,=:[!&|?{};+-*%<>~^';
+const CONTROL_WORDS = new Set(['if', 'while', 'for', 'with']);
+const WORD = /#?[\w$]+/y;
+
+// Whether a "/" in real code starts a regular expression or divides, from the tokens of real code before it. Both scanners below tell
+// it every token they pass (a word, a character), so they decide the same way:
+//   - after `)`, a regular expression only when the parenthesis closed the head of if, while, for or with: `if (ok) /x/.test(u)`;
+//   - after a word, only when the word is a keyword that a value follows (`return /x/`), not a property (`bounds.in / 2`), a private
+//     name (`#in / 2`), or `of` outside the head of a for (`const of = 10; of / 2`);
+//   - after `++` or `--` (postfix) it divides; a third sign is a binary operator again (`a+++ /x/`).
+const createSlashContext = () => {
+  let previous = ''; // the last token: a character, a word, 'property', '++' or '--'
+  const parens = []; // for each open parenthesis, the control word before it, or ''
+  let closedControl = false; // the last ')' closed the head of a control statement
+  return {
+    word(word, isProperty = false) {
+      previous = isProperty || word.startsWith('#') ? 'property' : word;
+    },
+    character(character, adjacent) {
+      if (character === '(') parens.push(CONTROL_WORDS.has(previous) ? previous : '');
+      else if (character === ')') closedControl = Boolean(parens.pop());
+      if ((character === '+' || character === '-') && adjacent && previous === character) previous = character + character;
+      else if ((character === '+' || character === '-') && adjacent && previous === character + character) previous = character; // the third sign
+      else previous = character;
+    },
+    get previous() {
+      return previous;
+    },
+    regexAllowed() {
+      if (!previous) return true;
+      if (previous === ')') return closedControl;
+      if (previous === 'of') return parens.at(-1) === 'for';
+      if (REGEX_AFTER_WORDS.has(previous)) return true;
+      return previous.length === 1 && REGEX_AFTER_CHARACTERS.includes(previous);
+    },
+  };
+};
 
 // `keepLines` leaves every line where it was (empty if it held only a comment) instead of dropping empty lines, so that the output
 // has the lines of the input and a source map can say which is which (build/source-map.mjs).
 export const stripJavaScript = (code, { keepLines = false } = {}) => {
-  let out = '';
+  // The output is a list of parts, and the last character written is remembered: reading the end of a string built with += makes the
+  // engine copy all of it, which at every line would make the time grow with the square of the file.
+  const parts = [];
+  let last = ''; // the last character written, '' at the start
+  const emit = (text) => {
+    if (!text) return;
+    parts.push(text);
+    last = text[text.length - 1];
+  };
   let index = 0;
   const templateDepths = []; // brace depth at which a `${` opened inside a template literal
   let braceDepth = 0;
 
-  const lastSignificant = () => {
-    const trimmed = out.trimEnd();
-    return trimmed;
-  };
-  const regexAllowed = () => {
-    const before = lastSignificant();
-    if (!before) return true;
-    const character = before[before.length - 1];
-    // A run of exactly two signs is a postfix operator (`a++ / b` divides); three end in a binary one (`a+++ /x/` starts a regex).
-    if ((character === '+' || character === '-') && before.match(/([+-])\1*$/)[0].length === 2) return false;
-    if (REGEX_AFTER_CHARACTERS.includes(character)) return true;
-    const word = before.match(/[A-Za-z_$][\w$]*$/);
-    // A property of that name (`bounds.in / 2`) is a value: the division stays one.
-    return Boolean(word) && REGEX_AFTER_WORDS.has(word[0]) && before[before.length - word[0].length - 1] !== '.';
-  };
+  const slash = createSlashContext();
+  // Spaces are held back until something follows them on the line, so spaces before a comment or a line break are never written.
+  let pendingSpaces = '';
   const endLine = (lines = 1) => {
-    out = out.replace(/[ \t]+$/, '');
-    if (keepLines) out += '\n'.repeat(lines);
-    else if (out && !out.endsWith('\n')) out += '\n';
+    if (keepLines) emit('\n'.repeat(lines));
+    else if (last && last !== '\n') emit('\n');
     while (code[index] === ' ' || code[index] === '\t') index++; // drop indentation
   };
   const copyString = (quote) => {
-    out += code[index++];
-    while (index < code.length && code[index] !== quote) {
-      if (code[index] === '\\') out += code[index++];
-      out += code[index++];
-    }
-    out += code[index++] ?? '';
+    const start = index++;
+    while (index < code.length && code[index] !== quote) index += code[index] === '\\' ? 2 : 1;
+    index = Math.min(index + 1, code.length);
+    emit(code.slice(start, index));
   };
   // Template literal text, verbatim, up to the closing backtick or the next `${`.
   const copyTemplateText = () => {
+    const start = index;
     while (index < code.length) {
       const character = code[index];
-      if (character === '\\') {
-        out += code[index++];
-        out += code[index++] ?? '';
-      } else if (character === '`') {
-        out += code[index++];
-        return;
+      if (character === '\\') index += 2;
+      else if (character === '`') {
+        index++;
+        break;
       } else if (character === '$' && code[index + 1] === '{') {
-        out += '${';
         index += 2;
         templateDepths.push(braceDepth);
         braceDepth++;
-        return;
-      } else {
-        out += code[index++];
-      }
+        break;
+      } else index++;
     }
+    emit(code.slice(start, Math.min(index, code.length)));
   };
   const copyRegex = () => {
-    out += code[index++];
+    const start = index++;
     let inClass = false;
     while (index < code.length && code[index] !== '\n' && (code[index] !== '/' || inClass)) {
-      if (code[index] === '\\') out += code[index++];
+      if (code[index] === '\\') index++;
       else if (code[index] === '[') inClass = true;
       else if (code[index] === ']') inClass = false;
-      out += code[index++];
+      index++;
     }
-    out += code[index++] ?? '';
-    while (/[a-z]/i.test(code[index] ?? '')) out += code[index++]; // flags
+    if (index < code.length && code[index] === '/') index++;
+    while (/[a-z]/i.test(code[index] ?? '')) index++; // flags
+    emit(code.slice(start, index));
   };
 
   while (index < code.length) {
     const character = code[index];
     const next = code[index + 1];
-    if (character === '/' && next === '/') {
+    if (pendingSpaces && character !== ' ' && character !== '\t') {
+      if (character !== '\n' && character !== '\r' && !(character === '/' && (next === '/' || next === '*'))) emit(pendingSpaces);
+      pendingSpaces = '';
+    }
+    if (character === ' ' || character === '\t') {
+      pendingSpaces += character;
+      index++;
+    } else if (character === '/' && next === '/') {
       while (index < code.length && code[index] !== '\n') index++;
     } else if (character === '/' && next === '*') {
       const end = code.indexOf('*/', index + 2);
-      const comment = code.slice(index, end < 0 ? code.length : end + 2);
-      index += comment.length;
-      if (comment.includes('\n')) endLine(comment.split('\n').length - 1);
-      else if (!out || out.endsWith('\n')) while (code[index] === ' ' || code[index] === '\t') index++; // comment led the line
-      else if (!/[\s({[,;]$/.test(out)) out += ' ';
+      const stop = end < 0 ? code.length : end + 2;
+      const lines = code.slice(index, stop).split('\n').length - 1;
+      index = stop;
+      if (lines) endLine(lines);
+      else if (!last || last === '\n') while (code[index] === ' ' || code[index] === '\t') index++; // comment led the line
+      else if (!'({[,;'.includes(last)) pendingSpaces = ' '; // `a /* c */ b` keeps the words apart
     } else if (character === '\n') {
       index++;
       endLine();
     } else if (character === '"' || character === "'") {
       copyString(character);
+      slash.character(character);
     } else if (character === '`') {
-      out += code[index++];
+      emit(code[index++]);
       copyTemplateText();
-    } else if (character === '/' && regexAllowed()) {
+      slash.character(code[index - 1] === '{' ? '{' : '`');
+    } else if (character === '/' && slash.regexAllowed()) {
       copyRegex();
+      slash.character('/');
     } else if (character === '{') {
       braceDepth++;
-      out += code[index++];
+      emit(code[index++]);
+      slash.character('{');
     } else if (character === '}') {
       braceDepth--;
-      out += code[index++];
+      emit(code[index++]);
       if (templateDepths.length && templateDepths[templateDepths.length - 1] === braceDepth) {
         templateDepths.pop();
         copyTemplateText(); // back inside the template literal
-      }
+        slash.character(code[index - 1] === '{' && code[index - 2] === '$' ? '{' : '`');
+      } else slash.character('}');
+    } else if (/[A-Za-z_$#\d]/.test(character)) {
+      WORD.lastIndex = index;
+      const word = WORD.exec(code)?.[0] ?? character;
+      slash.word(word, slash.previous === '.');
+      emit(word);
+      index += word.length;
     } else {
-      out += code[index++];
+      if (character !== '\r') slash.character(character, code[index - 1] === character);
+      emit(code[index++]);
     }
   }
+  const out = parts.join('');
   if (keepLines) return out.replace(/[ \t]+$/gm, '').trimEnd() + '\n';
   return out.replace(/[ \t]+$/gm, '').replace(/\n{2,}/g, '\n').trim() + '\n';
 };
@@ -167,8 +215,7 @@ export const maskNonCode = (code) => {
   };
   const templateDepths = [];
   let braceDepth = 0;
-  let previous = ''; // last significant character or word of real code
-  const regexAllowed = () => previous !== '++' && previous !== '--' && (!previous || REGEX_AFTER_CHARACTERS.includes(previous[previous.length - 1]) && !/[\w$]$/.test(previous) || REGEX_AFTER_WORDS.has(previous));
+  const slash = createSlashContext();
   let index = 0;
   const readTemplateText = () => {
     const start = index;
@@ -178,13 +225,13 @@ export const maskNonCode = (code) => {
         blank(start, index);
         index += 2;
         templateDepths.push(braceDepth++);
-        previous = '{';
+        slash.character('{');
         return;
       } else index++;
     }
     blank(start, index);
     index++; // closing backtick
-    previous = '`';
+    slash.character('`');
   };
   while (index < code.length) {
     const character = code[index];
@@ -203,11 +250,11 @@ export const maskNonCode = (code) => {
       while (index < code.length && code[index] !== character && code[index] !== '\n') index += code[index] === '\\' ? 2 : 1;
       blank(start, index);
       index++;
-      previous = character;
+      slash.character(character);
     } else if (character === '`') {
       index++;
       readTemplateText();
-    } else if (character === '/' && regexAllowed()) {
+    } else if (character === '/' && slash.regexAllowed()) {
       const start = ++index;
       let inClass = false;
       while (index < code.length && code[index] !== '\n' && (inClass || code[index] !== '/')) {
@@ -218,10 +265,10 @@ export const maskNonCode = (code) => {
       }
       blank(start, index);
       index++;
-      previous = '/';
+      slash.character('/');
     } else if (character === '{') {
       braceDepth++;
-      previous = character;
+      slash.character('{');
       index++;
     } else if (character === '}') {
       braceDepth--;
@@ -229,13 +276,14 @@ export const maskNonCode = (code) => {
       if (templateDepths.length && templateDepths[templateDepths.length - 1] === braceDepth) {
         templateDepths.pop();
         readTemplateText();
-      } else previous = '}';
-    } else if (/[A-Za-z_$]/.test(character)) {
-      const word = code.slice(index).match(/^[\w$]+/)[0];
-      previous = previous === '.' ? 'property' : word; // `bounds.in / 2` divides: a word after a dot is a property name
+      } else slash.character('}');
+    } else if (/[A-Za-z_$#\d]/.test(character)) {
+      WORD.lastIndex = index;
+      const word = WORD.exec(code)?.[0] ?? character;
+      slash.word(word, slash.previous === '.'); // `bounds.in / 2` divides: a word after a dot is a property name
       index += word.length;
     } else {
-      if (!/\s/.test(character)) previous = (character === '+' || character === '-') && previous === character && code[index - 1] === character ? character + character : character; // `a++ / b` divides
+      if (!/\s/.test(character)) slash.character(character, code[index - 1] === character);
       index++;
     }
   }

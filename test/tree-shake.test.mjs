@@ -251,3 +251,26 @@ test('esbuildTreeShake gives esbuild the names to keep as a call at the end, and
   const broken = esbuildTreeShake({ transformSync: () => ({ code: 'const a = 1;\n' }) });
   assert.throws(() => broken('', { file: 'lib.js', keep: [], sourceMap: false }), /did not keep the call that lists the names to keep \(module lib\.js\)/);
 });
+
+test('an import that was taken out no longer makes a page load its module, unless that module does something when it loads', async () => {
+  const { project, result } = buildProject({
+    'only-names.js': 'export const helper = () => "ONLY_NAMES";',
+    'wrapper.js': 'import { helper } from "./only-names.js";\nexport const wrapped = () => helper();',
+    'effect.js': 'export const marker = 1;\nglobalThis.results.effect = "ran";',
+    'effect-wrapper.js': 'import { marker } from "./effect.js";\nexport const unusedMarker = () => marker;',
+    'main.js': 'import { wrapped } from "./wrapper.js";\nimport { unusedMarker } from "./effect-wrapper.js";\nglobalThis.results.out = "main";',
+    'other.js': 'import { helper } from "./only-names.js";\nglobalThis.results.other = helper();',
+  }, { entries: [{ name: 'main', path: 'main.js' }, { name: 'other', path: 'other.js' }], minSharedChunkBytes: 0 });
+  try {
+    const built = result();
+    const loadedBy = (page) => built.pages[page].chunksLoadedAtStartup.flatMap((name) => built.chunks[name].modules);
+    // only-names.js stays in the site (the other page uses it) but the main page binds nothing from it any more.
+    assert.ok(loadedBy('other').includes('only-names.js'));
+    assert.ok(!loadedBy('main').includes('only-names.js'), `main loads ${loadedBy('main')}`);
+    assert.ok(!loadedBy('main').includes('wrapper.js'), 'and the wrapper left empty goes');
+    assert.ok(loadedBy('main').includes('effect.js'), 'a module that does something when it loads still loads');
+    assert.deepEqual(await run(project, built), { effect: 'ran', out: 'main' });
+  } finally {
+    project.cleanup();
+  }
+});

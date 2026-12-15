@@ -43,3 +43,37 @@ test('maskNonCode keeps a comment after `obj.in / 2` a comment', async () => {
   assert.doesNotMatch(masked, /import/);
   assert.match(masked, /bounds\.in \/ 2;/);
 });
+
+test('a regex after the head of if/while/for, `of` as a name, and a private #in are read as a regex or a division the way JavaScript does', async () => {
+  const { maskNonCode } = await import('../build/strip.mjs');
+  const cases = [
+    ['const u = "http://x"; let result = false; if (u) /http:\\/\\//.test(u) && (result = true);', true],
+    ['const of = 10; const two = 2; const result = of / two / 1;', 5],
+    ['class A { #in = 8; half() { return this.#in / 2 / 1; } } const result = new A().half();', 4],
+    ['const result = []; for (const part of /a/[Symbol.split]("bab")) result.push(part); result.length;', ['b', 'b']],
+    ['const f = (x) => x; const result = f(8) / 2 / 2;', 2],
+  ];
+  for (const [code, expected] of cases) {
+    assert.deepEqual(run(code), expected, code);
+    // maskNonCode sees the same: the code that stays is real code, so the run of the masked text's code parts gives the same tokens
+    assert.equal(maskNonCode(code).length, code.length);
+  }
+  assert.equal(maskNonCode('if (ok) /import x/.test(u)'), 'if (ok) /        /.test(u)', 'the regex text is blanked, not read as an import');
+  assert.equal(maskNonCode('const of = 1; of / 2 / "import"'), 'const of = 1; of / 2 / "      "', 'a division is code; the string after it is blanked');
+});
+
+test('stripping and masking take time in proportion to the size of the file', async () => {
+  const { maskNonCode } = await import('../build/strip.mjs');
+  const line = 'const value = items.map((item) => item.size / 2) // a comment\n';
+  const measure = (lines) => {
+    const code = line.repeat(lines);
+    const started = performance.now();
+    stripJavaScript(code);
+    maskNonCode(code);
+    return performance.now() - started;
+  };
+  measure(2000); // warm up
+  const small = measure(5000);
+  const large = measure(40000);
+  assert.ok(large < small * 20 + 50, `8x the input took ${(large / small).toFixed(1)}x the time (${small.toFixed(0)} ms, ${large.toFixed(0)} ms)`);
+});

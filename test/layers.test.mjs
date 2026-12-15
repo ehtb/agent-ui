@@ -48,11 +48,11 @@ test('every folder is described: one line per folder in AGENTS.md', () => {
   for (const folder of Object.keys(allowed)) assert.match(guide, new RegExp(`\`${folder}/\``), `AGENTS.md does not describe ${folder}/`);
 });
 
-test('the ids the renderer, the document builder and the browser agree on are defined once, in src/hydrate.js', () => {
+test('the ids the renderer, the document builder and the browser agree on are defined once, in src/spec-core.js (src/hydrate.js exports them)', () => {
   const definitions = [];
   for (const folder of ['src', 'server', 'build', 'cli']) {
     for (const file of filesOf(folder)) {
-      if (file === join('src', 'hydrate.js')) continue;
+      if (file === join('src', 'spec-core.js')) continue;
       const code = readFileSync(join(root, file), 'utf8').split('\n').filter((line) => !line.trim().startsWith('//')).join('\n');
       if (/agent-ui-state/.test(code) || /id="?app"?[ >]/.test(code) || /getElementById\('app'\)/.test(code)) definitions.push(file);
     }
